@@ -30,9 +30,16 @@
 #save{margin-top:7px}
 .periods{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .periods button{font-size:12px;padding:4px 1px}
-.date-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
-.date-range label{min-width:0}
-.date-range input{display:block;margin-top:4px;padding:6px;max-width:100%}
+.date-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.date-field{display:flex;flex-direction:column;min-width:0;gap:5px}
+.date-control{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%;min-height:46px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);overflow:hidden}
+.date-text{min-width:0;white-space:nowrap;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+.date-icon{flex:0 0 18px;width:18px;height:18px;color:var(--accent)}
+.date-control input[type="date"]{position:absolute;inset:0;display:block;width:100%;min-width:0;max-width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;cursor:pointer;font-size:16px;box-sizing:border-box}
+.date-control input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+.date-control:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:360px){.date-control{padding:8px 6px;gap:4px}.date-text{font-size:14px}.date-icon{flex-basis:15px;width:15px;height:15px}}
+@media(max-width:300px){.date-range{grid-template-columns:minmax(0,1fr)}}
 .income-card{background:var(--income-bg)!important}
 .expense-card{background:var(--expense-bg)!important}
 .net-card{background:var(--net-bg)!important}

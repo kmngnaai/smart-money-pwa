@@ -5,12 +5,14 @@ const MoneyReport = (function reportFactory(X){
  function svg(tag,attrs={}){const e=document.createElementNS("http://www.w3.org/2000/svg",tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));return e;}
  function el(tag,value,cls){const e=document.createElement(tag);if(value!==undefined)e.textContent=value;if(cls)e.className=cls;return e;}
  let active="month";
- function setPeriod(mode,now=new Date()){active=mode;if(mode!=="custom"){const p=X.preset(mode,now);$("dateFrom").value=p.from;$("dateTo").value=p.to;}for(const b of document.querySelectorAll("[data-period]")){const yes=b.dataset.period===mode;b.classList.toggle("selected",yes);b.setAttribute("aria-pressed",String(yes));}}
+ function setPeriod(mode,now=new Date()){active=mode;if(mode!=="custom"){const p=X.preset(mode,now);$("dateFrom").value=p.from;$("dateTo").value=p.to;}for(const b of document.querySelectorAll("[data-period]")){const yes=b.dataset.period===mode;b.classList.toggle("selected",yes);b.setAttribute("aria-pressed",String(yes));}syncDates();}
  const dateText=s=>s.split("-").reverse().join("/");
+ function syncDates(){for(const id of ["dateFrom","dateTo"]){const v=$(id).value;$(id+"Text").textContent=v?dateText(v):"dd/mm/yyyy";}}
  function progress(n,max,cls,label){const p=el("progress",undefined,cls);p.max=max;p.value=Math.abs(n);p.setAttribute("aria-label",label+" "+fmt(n));return p;}
  function render(rows){
   try{
    if(active!=="custom"){const p=X.preset(active);$("dateFrom").value=p.from;$("dateTo").value=p.to;}
+   syncDates();
    const from=$("dateFrom").value,to=$("dateTo").value,t=X.summarize(rows,from,to);
    $("reportError").hidden=true;$("reportContent").hidden=false;$("periodLabel").textContent=dateText(from)+" – "+dateText(to);
    for(const k of ["income","expense","net","today"])$(k).textContent=fmt(t[k]);$("net").classList.toggle("negative",t.net<0);$("count").textContent=String(t.count);
