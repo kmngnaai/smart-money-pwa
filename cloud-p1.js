@@ -1,0 +1,79 @@
+"use strict";
+function makeMoneyCloud({base,key,uid,validate,fetcher=fetch,clock=Date.now}) {
+  if (!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:firebasedatabase\.app|firebaseio\.com)$/.test(base) || !key || !uid || typeof validate!=="function") throw Error("Invalid cloud configuration");
+  let session=null, generation=0;
+  const authBase="https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key="+encodeURIComponent(key);
+  const refreshBase="https://securetoken.googleapis.com/v1/token?key="+encodeURIComponent(key);
+  const endpoint=base+"/users/"+encodeURIComponent(uid)+"/money-v1.json";
+  async function request(url,options={}) {
+    let response;
+    try { response=await fetcher(url,{cache:"no-store",redirect:"error",referrerPolicy:"no-referrer",...options}); }
+    catch { throw Error("Cloud network unavailable"); }
+    let data;
+    try { data=await response.json(); } catch { throw Error("Invalid cloud response"); }
+    return {status:response.status,data,etag:response.headers.get("ETag")};
+  }
+  function accept(data,refresh=false) {
+    const user=refresh?data.user_id:data.localId;
+    const token=refresh?data.id_token:data.idToken;
+    const next=refresh?data.refresh_token:data.refreshToken;
+    const seconds=Number(refresh?data.expires_in:data.expiresIn);
+    if(user!==uid||typeof token!=="string"||!token||typeof next!=="string"||!next||!Number.isFinite(seconds)||seconds<=0) throw Error("Cloud account or session mismatch");
+    session={token,refresh:next,expires:clock()+seconds*1000};
+  }
+  function signOut(){generation++;session=null;}
+  async function signIn(email,password){
+    signOut();const current=generation;
+    const r=await request(authBase,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true})});
+    if(current!==generation)throw Error("Cloud session changed");
+    if(r.status!==200)throw Error("Cloud login failed (HTTP "+r.status+")");
+    accept(r.data);
+    return {uid};
+  }
+  async function token(){
+    if(!session)throw Error("Cloud login required");
+    if(session.expires-clock()>60000)return session.token;
+    const current=generation;
+    const r=await request(refreshBase,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(session.refresh)});
+    if(current!==generation)throw Error("Cloud session changed");
+    if(r.status!==200){signOut();throw Error("Cloud session expired");}
+    accept(r.data,true);return session.token;
+  }
+  function encode(state){return {format:1,json:JSON.stringify(validate(state))};}
+  function decode(data){
+    if(data===null)return null;
+    if(!data||data.format!==1||typeof data.json!=="string")throw Error("Unknown cloud data format");
+    return validate(JSON.parse(data.json));
+  }
+  async function read(){
+    const current=generation;
+    const id=await token();
+    if(current!==generation)throw Error("Cloud session changed");
+    const r=await request(endpoint+"?auth="+encodeURIComponent(id),{headers:{"X-Firebase-ETag":"true"}});
+    if(current!==generation)throw Error("Cloud session changed");
+    if(r.status!==200||!r.etag)throw Error("Cloud read failed (HTTP "+r.status+")");
+    return {state:decode(r.data),etag:r.etag};
+  }
+  // Initial migration only. Never merge or overwrite an existing cloud state.
+  async function initialUpload(local){
+    const state=validate(local);
+    if(!state.rows.length)throw Error("Empty local data cannot be uploaded");
+    const current=generation;
+    const existing=await read();
+    if(existing.state!==null){
+      if(JSON.stringify(existing.state)===JSON.stringify(state))return {status:"already-present",state:existing.state};
+      throw Error("Cloud already has different data; migration stopped");
+    }
+    const id=await token();
+    if(current!==generation)throw Error("Cloud session changed");
+    const r=await request(endpoint+"?auth="+encodeURIComponent(id),{method:"PUT",headers:{"Content-Type":"application/json","if-match":existing.etag},body:JSON.stringify(encode(state))});
+    if(current!==generation)throw Error("Cloud session changed; verify cloud before retry");
+    if(r.status===412)throw Error("Cloud changed; migration stopped");
+    if(r.status!==200)throw Error("Cloud write failed (HTTP "+r.status+")");
+    const confirmed=await read();
+    if(current!==generation||JSON.stringify(confirmed.state)!==JSON.stringify(state))throw Error("Cloud verification failed; retain local data");
+    return {status:"uploaded",state:confirmed.state};
+  }
+  return {signIn,signOut,read,initialUpload};
+}
+if(typeof module!=="undefined")module.exports=makeMoneyCloud;
