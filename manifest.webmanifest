@@ -5,8 +5,8 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#eff5f3",
-  "theme_color": "#126e61",
+  "background_color": "#edf3fc",
+  "theme_color": "#2563eb",
   "lang": "vi",
   "icons": [
     {
@@ -18,6 +18,20 @@
       "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ghi chi",
+      "url": "./#chi"
+    },
+    {
+      "name": "Ghi thu",
+      "url": "./#thu"
+    },
+    {
+      "name": "Báo cáo",
+      "url": "./#report"
     }
   ]
 }
