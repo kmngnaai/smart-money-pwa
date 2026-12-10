@@ -17,6 +17,7 @@ jobs:
       - name: Syntax and unit regression
         run: |
           for f in core.js extra.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
+          node --input-type=module --check < widget/SmartMoneyWidgetR3.js
           for f in test-*.cjs widget/test-*.cjs; do if [ "$f" != test-browser.cjs ] && [ "$f" != test-upgrade.cjs ]; then node "$f" || exit 1; fi; done
   browser:
     runs-on: ubuntu-24.04

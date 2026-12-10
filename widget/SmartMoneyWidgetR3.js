@@ -100,7 +100,7 @@ function buildWidget(mode,family,result,quick=false,now=new Date()) {
   const accessory=family.startsWith("accessory");
   w.setPadding(0,0,0,0); w.spacing=family==="accessoryRectangular"?1:2;w.refreshAfterDate=new Date(now.getTime()+15*60000);if(m.url)w.url=m.url;
   if (!accessory) {w.backgroundColor=new Color("#183D79");w.setPadding(12,12,12,12);}
-  if (family==="accessoryInline") {addText(w,m.action?m.label+" · "+m.detail:m.amount+" · "+m.month+(kindLabel(result,mode)),12);return w;}
+  if (family==="accessoryInline") {addText(w,m.action?m.label+" · "+m.detail:m.amount==="—"?m.amount+" · "+m.detail:m.amount+" · "+m.month+kindLabel(result,mode),12);return w;}
   if (m.action || family==="accessoryCircular") {
     w.addAccessoryWidgetBackground=true;
     w.addSpacer();
