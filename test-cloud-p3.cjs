@@ -23,6 +23,11 @@ async function testSync(make,C){
  afterWrite=()=>{a.state.rows.push(row("q",6));};const res=await run(a);assert(res.pending&&a.state.rows.some(r=>r.id==="q"),"concurrent local change preserved");await run(a);assert(remote.rows.some(r=>r.id==="q"),"pending retry");
  await reject(()=>S.sync({store:a,cloud,uid:"other"}),"khác");
  remote=null;await reject(()=>run(a),"trống bất thường");assert(a.state.rows.length===4,"remote deletion blocked");
- return "PASS P3: opt-in, migration, second device, no-op, offline adds, edit, delete, conflict, initial mismatch, network, ETag, concurrent local change, UID, remote missing";
+ // P4 migration failures must never mark the device linked.
+ const d=device(state(row("d",123)));remote=null;const preview=await S.prepare({store:d,cloud,uid});
+ const savedBackup=d.backup;d.backup=async()=>{throw Error("backup failure");};const beforeWrites=writes;
+ await reject(()=>S.sync({store:d,cloud,uid,attach:true,plan:preview}),"backup failure");assert(writes===beforeWrites&&d.meta===null,"backup failure blocks upload");d.backup=savedBackup;
+ afterWrite=()=>{remote=state(row("d",124));etag++;};await reject(()=>S.sync({store:d,cloud,uid,attach:true,plan:preview}),"Chưa xác minh");assert(d.meta===null&&d.state.rows[0].amount===123&&d.firstBackup.state.rows[0].amount===123,"readback mismatch retains original");
+ return "PASS P3/P4: opt-in, migration preview, backup guard, readback mismatch, second device, no-op, offline adds, edit, delete, conflict, initial mismatch, network, ETag, concurrent local change, UID, remote missing";
 }
 testSync(make,C).then(console.log).catch(e=>{console.error(e);process.exitCode=1;});
