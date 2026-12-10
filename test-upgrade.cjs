@@ -30,10 +30,15 @@ async function main(){
   await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());
   assert.equal(await p.locator("#status").textContent(),"Lưu trên thiết bị · V1.2");assert.deepEqual(await snapshot(p),before);
   await tab(p,"settings");assert.equal(await p.locator("#cloudStatus").textContent(),"Chưa đăng nhập.");assert.equal(await p.locator("#keypadSide").inputValue(),"left");
-  await context.setOffline(true);await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());assert.deepEqual(await snapshot(p),before);
+  console.log("PASS exact V1.1.1 state after worker activation");
+  // Stop the origin itself. WebKit's Playwright offline emulation returned an internal
+  // navigation error; this tests the actual worker cache without relying on that emulation.
+  await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+  if(process.env.BROWSER!=="webkit")await context.setOffline(true);
+  await p.goto(origin+"/?offline=1");await p.waitForFunction(()=>window.MoneySyncStore?.ready());await controlled(p);assert.deepEqual(await snapshot(p),before);
   await add(p,"Chi",["5","K"],"synthetic offline");const after=await snapshot(p);assert.equal(after.rows.length,3);for(const row of before.rows)assert.deepEqual(after.rows.find(r=>r.id===row.id),row);
-  await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());assert.deepEqual(await snapshot(p),after);
-  await context.setOffline(false);assert.equal(external,0);
+  await p.goto(origin+"/?offline=2");await p.waitForFunction(()=>window.MoneySyncStore?.ready());assert.deepEqual(await snapshot(p),after);
+  if(process.env.BROWSER!=="webkit")await context.setOffline(false);assert.equal(external,0);
   console.log("PASS V1.1.1 -> V1.2: waiting worker, old cache retirement, exact state/IDs/prefs, offline reload/save, no Cloud request before opt-in");
  }finally{await context.close();await browser.close();server.close();}
 }
