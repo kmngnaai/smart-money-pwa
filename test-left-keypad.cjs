@@ -13,5 +13,5 @@ assert.ok(css.includes(".keypad{grid-template-columns:repeat(4,minmax(0,1fr))}")
 const C=require("./core.js"),X=new Function("MoneyCore",read("extra.js")+"\nreturn MoneyExtra;")(C);
 for(const [sequence,want] of [[["2","5","K"],"25000"],[["1",".","5","M"],"1500000"],[["2","5","000"],"25000"],[["1","2","back"],"1"],[["1","C"],""],[["0","5"],"5"]])assert.equal(sequence.reduce((s,k)=>X.keypad(s,k),""),want);
 assert.ok(read("app.js").includes('indexedDB.open("smart-money-pwa-v1",1)'));
-assert.ok(read("app.js").includes("V1.3.0-p2")&&read("sw.js").includes("smart-money-pwa-static-1.3.0-p2"));
+assert.ok(read("app.js").includes("V1.3.0-p2b1")&&read("sw.js").includes("smart-money-pwa-static-1.3.0-p2b1"));
 console.log("PASS left keypad layout, key behavior, DB identity, cache version");
