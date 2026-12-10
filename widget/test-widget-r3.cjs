@@ -2,7 +2,7 @@
 const fs=require("node:fs");const src=fs.readFileSync(__dirname+"/SmartMoneyWidgetR3.js","utf8");
 const r2src=fs.readFileSync(__dirname+"/SmartMoneyWidgetR2.js","utf8");
 const r2Factory=new Function(r2src.slice(0,r2src.indexOf("async function requestJSON("))+"\nreturn {makeWidgetCloud};")();
-const factory=new Function("const ListWidget=class {constructor(){this.lines=[];}setPadding(){}addSpacer(){}addText(t){this.lines.push(t);return {centerAlignText(){}};}};const Font={boldSystemFont:n=>n,systemFont:n=>n};const Color=class {};"+src.slice(0,src.indexOf("async function requestJSON("))+"\nreturn {makeWidgetCloud,modelR3,buildWidget};")();
+const factory=new Function("const ListWidget=class {constructor(){this.lines=[];this.texts=[];}setPadding(){}addSpacer(){}addText(t){this.lines.push(t);const node={centerAlignText(){}};this.texts.push(node);return node;}};const Font={boldSystemFont:n=>n,systemFont:n=>n};const Color=class {};"+src.slice(0,src.indexOf("async function requestJSON("))+"\nreturn {makeWidgetCloud,modelR3,buildWidget};")();
 async function testWidgetR3(factory,r2Factory){
  const {makeWidgetCloud,modelR3,buildWidget}=factory;
  const a=(x,m)=>{if(!x)throw Error(m);},map=new Map(),vault={get:k=>map.get(k)??null,set:(k,v)=>map.set(k,v),remove:k=>map.delete(k)};
@@ -15,6 +15,12 @@ async function testWidgetR3(factory,r2Factory){
  let result=await cloud.signIn("email","secret");a(result.kind==="live"&&result.summary.expense===25000&&result.summary.monthExpense===1157000&&result.summary.count===2,"live day/month, excludes income and future days, previous month/year");
  const model=modelR3("summary",result,false,date);a(model.amount==="25.000 đ"&&model.month==="T12: 1.157.000 đ"&&model.detail==="Cập nhật 12:00","exact displayed totals and time");
  const rect=buildWidget("summary","accessoryRectangular",result,false,date);a(JSON.stringify(rect.lines)===JSON.stringify(["Chi hôm nay","25.000 đ","T12: 1.157.000 đ","Cập nhật 12:00"]),"four lines, no transaction count");a(rect.refreshAfterDate.getTime()-date.getTime()===900000,"15 minutes");
+ const fonts=w=>w.texts.map(t=>t.font);
+ a(JSON.stringify(fonts(rect))===JSON.stringify([11,22,14,9]),"R3.1 rectangular font sizes");
+ a(rect.texts.every(t=>t.lineLimit===1&&t.minimumScaleFactor===0.6),"auto shrink unchanged");
+ a(JSON.stringify(fonts(buildWidget("summary","small",result,false,date)))===JSON.stringify([10,20,12,9]),"home widget font unchanged");
+ a(JSON.stringify(fonts(buildWidget("chi","accessoryCircular",result,true,date)))===JSON.stringify([23,10,8]),"circular unchanged");
+ a(JSON.stringify(fonts(buildWidget("summary","accessoryInline",result,true,date)))===JSON.stringify([12]),"inline unchanged");
  const large={kind:"live",summary:{...result.summary,expense:999999999,monthExpense:1234567890123}};a(buildWidget("summary","accessoryRectangular",large,false,date).lines[2]==="T12: 1.234.567.890.123 đ","large exact amount, physical fit pending");
  a(!JSON.stringify([...map.values()]).includes("secret")&&!JSON.stringify([...map.values()]).includes('"rows"'),"no password or ledger cache");
  a(!modelR3("summary",result,cloud.quick(),date).url,"quick default off");
