@@ -5,5 +5,5 @@ const X=new Function("MoneyCore",read("extra.js")+"\nreturn MoneyExtra;")(C);
 assert.equal(X.quickRoute("#quick-chi"),"Chi");assert.equal(X.quickRoute("#QUICK-THU"),"Thu");assert.equal(X.quickRoute("#chi"),null);assert.equal(X.route("#chi"),"Chi");assert.equal(X.route("#thu"),"Thu");assert.equal(X.quickRoute("#quick-unknown"),null);
 const html=read("index.html"),settings=html.slice(html.indexOf('<section data-page="settings"')),entry=html.slice(html.indexOf('<section data-page="entry"'),html.indexOf('<section data-page="report"'));
 assert.ok(settings.includes('id="keypadSide"')&&!entry.includes('id="keypadSide"'));assert.ok(!entry.includes("quick-amounts"));
-const app=read("app.js");assert.ok(app.includes('quick&&!window.MoneyCloudReady')&&app.includes('money-cloud-synced')&&app.includes('pendingQuick=null;tab(b.dataset.tab)'));
+const app=read("app.js");assert.ok(app.includes('MoneyCloudCheckQuick?.()')&&app.includes('money-cloud-synced')&&app.includes('!window.MoneyCloudReady')&&app.includes('clearQuick();tab(b.dataset.tab)'));assert.ok(settings.includes('id="quickStatus"')&&!app.includes('Hãy đăng nhập, liên kết và đồng bộ Cloud trước khi ghi từ widget.'));
 console.log("PASS quick route mapping, legacy route preservation, settings-only keypad, gate wiring");

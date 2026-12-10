@@ -2,7 +2,7 @@
 const make=require("./cloud-p1.js"),mount=require("./cloud-ui.js"),C=require("./core.js");
 async function testUI(make,mount,C){
  const assert=(x,m)=>{if(!x)throw Error(m);};
- const ids=["cloudLogin","cloudEmail","cloudPassword","cloudRemember","cloudConnect","cloudActions","cloudEnable","cloudCheck","cloudLogout","cloudStatus","cloudCount"];
+ const ids=["cloudLogin","cloudEmail","cloudPassword","cloudRemember","cloudConnect","cloudActions","cloudEnable","cloudCheck","cloudLogout","cloudStatus","cloudCount","cloudHeader","cloudLast"];
  const els=Object.fromEntries(ids.map(id=>[id,{value:"",checked:false,textContent:"",hidden:false,disabled:false,handlers:{},classList:{toggle(){}},addEventListener(n,f){this.handlers[n]=f;}}]));
  const doc={hidden:false,getElementById:id=>els[id],addEventListener(){}},events={};
  const host={addEventListener(n,f){events[n]=f;},setInterval(){},setTimeout(){}};
@@ -21,9 +21,9 @@ async function testUI(make,mount,C){
  assert(saved.size===1&&!JSON.stringify([...saved.values()]).includes("secret"),"remember refresh only");
  await check();assert(syncCalls===0,"check before opt-in");
  await enable();assert(syncCalls===0,"cancel enable");
- allowed=true;await enable();assert(syncCalls===1&&els.cloudEnable.hidden&&host.MoneyCloudReady===true,"explicit enable and quick gate");
+ allowed=true;await enable();assert(syncCalls===1&&els.cloudEnable.hidden&&host.MoneyCloudReady===true,"explicit enable and quick gate");assert(els.cloudHeader.textContent.includes("Đã đồng bộ")&&!els.cloudLast.hidden&&els.cloudCount.textContent.includes("Giao dịch cục bộ"),"verified status and timestamp");
  await events["money-local-change"]();assert(syncCalls===2,"local change sync");
- logout();assert(saved.size===0&&!els.cloudLogin.hidden&&els.cloudActions.hidden&&host.MoneyCloudReady===false,"logout clears credential and quick gate");
+ logout();assert(saved.size===0&&!els.cloudLogin.hidden&&els.cloudActions.hidden&&host.MoneyCloudReady===false,"logout clears credential and quick gate");assert(els.cloudLast.hidden&&els.cloudHeader.textContent==="Cloud: Chưa đăng nhập","logout clears timestamp");
  assert(calls.filter(c=>c.url.includes("firebasedatabase.app")).every(c=>c.method==="GET"),"UI before opt-in read only");
  await cloud.resume({uid:"owner",refresh:"refresh"});assert(cloud.credential().refresh==="refresh2","resume rotates token");
  await cloud.write(C.initial(),"etag");assert(remote.format===1,"conditional write");

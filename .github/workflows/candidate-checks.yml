@@ -1,7 +1,7 @@
 name: Smart Money candidate checks
 on:
   push:
-    branches: [v1.2-release-candidate]
+    branches: [v1.2-release-candidate, v1.2.1-candidate]
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,6 +36,13 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.56.1
           npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Reproduce false warning on exact V1.2
+        env:
+          BROWSER: ${{ matrix.engine }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/smart-money-v12"
+          git archive 4406d55116a78c4190c2cf3472cb9848024370cb | tar -x -C "$RUNNER_TEMP/smart-money-v12"
+          BASELINE_DIR="$RUNNER_TEMP/smart-money-v12" QUICK_REPRO=1 node test-browser.cjs
       - name: Browser integration with mocked Firebase
         env:
           BROWSER: ${{ matrix.engine }}
@@ -47,6 +54,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/smart-money-v111"
           git archive 27061530fbd1cb68002b9f2e47412fec8d6dc988 | tar -x -C "$RUNNER_TEMP/smart-money-v111"
           BASELINE_DIR="$RUNNER_TEMP/smart-money-v111" node test-upgrade.cjs
+      - name: Upgrade from exact V1.2 and verify offline
+        env:
+          BROWSER: ${{ matrix.engine }}
+        run: BASELINE_VERSION=1.2 BASELINE_DIR="$RUNNER_TEMP/smart-money-v12" node test-upgrade.cjs
   firebase-public-probe:
     runs-on: ubuntu-24.04
     timeout-minutes: 3

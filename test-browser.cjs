@@ -1,7 +1,7 @@
 "use strict";
 // Development-only browser integration. All Firebase requests are mocked.
 const assert=require("node:assert/strict"),http=require("node:http"),fs=require("node:fs"),path=require("node:path"),{chromium,webkit}=require("playwright");
-const root=__dirname,types={".html":"text/html",".js":"application/javascript",".css":"text/css",".png":"image/png",".webmanifest":"application/manifest+json"};
+const root=process.env.BASELINE_DIR?path.resolve(process.env.BASELINE_DIR):__dirname,types={".html":"text/html",".js":"application/javascript",".css":"text/css",".png":"image/png",".webmanifest":"application/manifest+json"};
 const server=http.createServer((req,res)=>{const url=new URL(req.url,"http://localhost"),file=path.resolve(root,"."+ (url.pathname==="/"?"/index.html":url.pathname));if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404).end();return;}res.setHeader("Content-Type",types[path.extname(file)]||"application/octet-stream");res.end(fs.readFileSync(file));});
 async function main(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));const origin="http://127.0.0.1:"+server.address().port;
@@ -9,30 +9,42 @@ async function main(){
  let remote=null,version=0,writes=0;
  const contexts=[];
  async function device(hash=""){
-  const context=await browser.newContext({serviceWorkers:"block",viewport:{width:430,height:932},isMobile:true,hasTouch:true});contexts.push(context);const page=await context.newPage();let offline=false;
+  const context=await browser.newContext({serviceWorkers:"block",viewport:{width:430,height:932},isMobile:true,hasTouch:true});contexts.push(context);const page=await context.newPage();let offline=false,refreshGate=null;
   await page.route("https://**/*",async route=>{const q=route.request(),url=q.url(),method=q.method();if(offline){await route.abort();return;}
    const headers={"access-control-allow-origin":"*","access-control-allow-methods":"GET,POST,PUT,OPTIONS","access-control-allow-headers":"content-type,x-firebase-etag,if-match","access-control-expose-headers":"etag","etag":'"'+version+'"'};
    const send=(status,data)=>route.fulfill({status,headers,contentType:"application/json",body:JSON.stringify(data)});
    if(method==="OPTIONS"){await route.fulfill({status:204,headers});return;}
    if(url.startsWith("https://identitytoolkit.googleapis.com/")){await send(200,{localId:"owner",idToken:"test-token",refreshToken:"test-refresh",expiresIn:"3600"});return;}
-   if(url.startsWith("https://securetoken.googleapis.com/")){await send(200,{user_id:"owner",id_token:"test-token",refresh_token:"test-refresh",expires_in:"3600"});return;}
+   if(url.startsWith("https://securetoken.googleapis.com/")){if(refreshGate)await refreshGate;await send(200,{user_id:"owner",id_token:"test-token",refresh_token:"test-refresh",expires_in:"3600"});return;}
    if(!url.includes("/users/owner/money-v1.json?auth=")){await send(403,{});return;}
    if(method==="GET"){await send(200,remote);return;}
    if(method==="PUT"){if(q.headers()["if-match"]!=='"'+version+'"'){await send(412,remote);return;}remote=q.postDataJSON();version++;writes++;headers.etag='"'+version+'"';await send(200,remote);return;}
    await send(405,{});
   });
   page.on("dialog",d=>d.accept());await page.goto(origin+"/"+hash);await page.waitForFunction(()=>window.MoneySyncStore?.ready());
-  return {page,offline:v=>offline=v};
+  return {page,offline:v=>offline=v,holdRefresh:()=>{let release;refreshGate=new Promise(r=>release=r);return ()=>{release();refreshGate=null;};}};
  }
  const snap=p=>p.evaluate(()=>window.MoneySyncStore.snapshot());
  const waitRows=(p,n)=>p.waitForFunction(async n=>(await window.MoneySyncStore.snapshot()).state.rows.length===n,n);
  const status=p=>p.waitForFunction(()=>document.getElementById("cloudStatus").textContent==="Đã đồng bộ.");
  const tab=(p,t)=>p.locator('[data-tab="'+t+'"]').click();
- async function login(p){await tab(p,"settings");await p.locator("#cloudEmail").fill("test@example.test");await p.locator("#cloudPassword").fill("test-password");await p.locator("#cloudConnect").click();await p.locator("#cloudEnable").waitFor({state:"visible"});}
+ async function login(p,remember=false){await tab(p,"settings");await p.locator("#cloudEmail").fill("test@example.test");await p.locator("#cloudPassword").fill("test-password");if(remember)await p.locator("#cloudRemember").check();await p.locator("#cloudConnect").click();await p.locator("#cloudEnable").waitFor({state:"visible"});}
  async function add(p,keys){await tab(p,"entry");for(const k of keys)await p.locator('[data-key="'+k+'"]').click();await p.locator("#save").click();}
+ async function coldQuick(d,baseline=false){
+  const p=d.page;const release=d.holdRefresh();
+  try{await p.goto("about:blank");await p.goto(origin+"/#quick-thu");await p.waitForFunction(()=>document.getElementById("cloudStatus").textContent.includes("khôi phục"));
+   assert.equal(await p.locator('[data-page="settings"]').isVisible(),true);
+   if(baseline)assert.equal(await p.locator("#toast.error").isVisible(),true);
+   else{assert.equal(await p.locator("#toast").isVisible(),false);assert.match(await p.locator("#quickStatus").textContent(),/Đang kiểm tra/);}
+  }finally{release();}
+  await p.locator('[data-page="entry"]').waitFor({state:"visible"});assert.equal(await p.locator('[data-type="Thu"]').getAttribute("aria-pressed"),"true");
+  if(baseline){assert.equal(await p.locator("#toast.error").isVisible(),true);console.log("REPRODUCED V1.2: false login toast survives successful cold quick route");}
+  else{assert.equal(await p.locator("#toast").isVisible(),false);assert.equal(await p.locator("#quickStatus").isVisible(),false);console.log("PASS cold quick route waits for session, opens Thu, no false toast");}
+ }
  try{
+  if(process.env.QUICK_REPRO==="1"){const d=await device();await add(d.page,["1","K"]);await waitRows(d.page,1);await login(d.page,true);await d.page.locator("#cloudEnable").click();await status(d.page);await coldQuick(d,true);return;}
   const a=await device(),p=a.page;await tab(p,"settings");assert.equal(await p.locator("#keypadSide").inputValue(),"left");await p.locator("#keypadSide").selectOption("right");await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());await tab(p,"settings");assert.equal(await p.locator("#keypadSide").inputValue(),"right");await tab(p,"entry");assert.equal(await p.locator("#keypad button").first().getAttribute("data-key"),"1");assert.equal(await p.locator("#keypadSide").isVisible(),false);
-  await add(p,["2","5","K"]);await waitRows(p,1);const original=(await snap(p)).state.rows[0];assert.equal(original.amount,25000);await login(p);assert.equal(writes,0);await p.locator("#cloudEnable").click();await status(p);assert.equal(JSON.parse(remote.json).rows[0].id,original.id);
+  await add(p,["2","5","K"]);await waitRows(p,1);const original=(await snap(p)).state.rows[0];assert.equal(original.amount,25000);await login(p,true);assert.equal(writes,0);await p.locator("#cloudEnable").click();await status(p);assert.equal(JSON.parse(remote.json).rows[0].id,original.id);
   const backup=await p.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open("smart-money-pwa-v1",1);r.onerror=reject;r.onsuccess=()=>{const db=r.result,q=db.transaction("app").objectStore("app").get("cloud-first-backup");q.onsuccess=()=>{resolve(q.result);db.close();};q.onerror=reject;};}));assert.equal(backup.state.rows[0].id,original.id);
   const b=await device("#quick-thu"),q=b.page;assert.equal(await q.locator('[data-page="settings"]').isVisible(),true);await login(q);await q.locator("#cloudEnable").click();await status(q);await waitRows(q,1);assert.equal((await snap(q)).state.rows[0].id,original.id);
   // Navigation to settings during login cancels the pending quick route; retap after link.
@@ -40,6 +52,14 @@ async function main(){
   a.offline(true);await add(p,["3","0","K"]);await waitRows(p,2);await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));a.offline(false);await tab(p,"settings");await p.locator("#cloudCheck").click();await status(p);
   await tab(q,"settings");await q.locator("#cloudCheck").click();await status(q);await waitRows(q,2);assert.equal((await snap(q)).state.rows.reduce((s,r)=>s+r.amount,0),55000);
   await tab(q,"history");await q.locator(".record").filter({hasText:"30.000"}).getByRole("button",{name:"Xóa"}).click();await waitRows(q,1);await status(q);await tab(p,"settings");await p.locator("#cloudCheck").click();await status(p);await waitRows(p,1);assert.equal((await snap(p)).state.rows[0].id,original.id);
+  await coldQuick(a);assert.equal((await snap(p)).state.rows[0].id,original.id);assert.match(await p.locator("#cloudHeader").textContent(),/Cloud: Đã đồng bộ · /);assert.match(await p.locator("#cloudCount").textContent(),/Giao dịch cục bộ: 1 · Cloud: 1/);assert.match(await p.locator("#cloudLast").textContent(),/Đồng bộ thành công gần nhất:/);
+  // Warm quick route must re-check Cloud, not trust the previous ready flag.
+  a.offline(true);await p.evaluate(()=>location.hash="#quick-chi");await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));
+  assert.equal(await p.locator('[data-page="settings"]').isVisible(),true);assert.match(await p.locator("#quickStatus").textContent(),/Chưa mở/);assert.equal(await p.locator("#cloudHeader").textContent(),"Cloud: Chưa đồng bộ");assert.equal(await p.locator("#toast").isVisible(),false);
+  a.offline(false);await p.locator("#cloudCheck").click();await p.locator('[data-page="entry"]').waitFor({state:"visible"});assert.equal(await p.locator('[data-type="Chi"]').getAttribute("aria-pressed"),"true");assert.equal(await p.locator("#quickStatus").isVisible(),false);
+  // User can cancel a pending route without a later sync stealing navigation.
+  a.offline(true);await p.evaluate(()=>location.hash="#quick-thu");await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));await tab(p,"history");a.offline(false);await p.evaluate(()=>window.dispatchEvent(new Event("online")));await status(p);assert.equal(await p.locator('[data-page="history"]').isVisible(),true);
+  console.log("PASS warm quick route, real failure, retry, cancel");
   console.log("PASS browser IndexedDB, keypad settings, first backup, opt-in migration, cross-context, quick route, offline retry, delete");
  }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
 }
