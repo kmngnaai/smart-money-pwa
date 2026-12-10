@@ -12,9 +12,9 @@ V1.1.0: keypad 0–9, decimal, 000, K (multiply by 1000), M (multiply by 1000000
 
 V1.1.1: compact dd/mm/yyyy date controls with native date inputs retained, isolated within each report date cell. Report calculations, data schema and deep links unchanged. Verify date picker and layout on actual iPhone.
 
-## V1.2 release candidate — NOT released
+## V1.2 — Cloud Sync and Widget R2
 - Keypad left default, right selectable only in Dữ liệu & cài đặt; device-local preference.
 - Firebase RTDB owner-only project, explicit first link. Before linking export JSON to Files. Confirm count and all-time income/expense for device, Cloud and result. A separate IndexedDB key cloud-first-backup retains the original local snapshot; export it from settings. Never clear site data. If both ledgers contain different data, stop and reconcile; no automatic merge on first link. After conditional write verify full state readback before linking. Existing DB name/version/state schema unchanged.
 - Once linked, three-way sync by ID with conditional ETag writes; conflicts stop, no automatic overwrite. Local save works offline. Sync on local change, online, visible and 60s while open. Remember login is optional and stores a refresh token locally, not password. Logout does not delete ledger or revoke other sessions.
 - Acceptance order: backup installed PWA; update without clearing data; verify original IDs/count/totals; sign in and link PWA first; then link empty Safari and verify same count/totals. Test synthetic add/edit/delete and offline recovery in both contexts; remove test entries and reconcile. If mismatch stop. Only then configure Widget R2 and enable quick links. Widget #quick-chi / #quick-thu routes gate on successful Cloud sync in current session; legacy #chi / #thu unchanged. No automatic transaction save. Widget link may open Safari rather than installed PWA.
-- Runtime tests still required: real browser IndexedDB transactions, CORS/ETag, Firebase login, service-worker update, Safari/PWA isolation, Scriptable Keychain access while locked, widget refresh/tap. No real data migrated by development.
+- Runtime tests still required: live Firebase CORS/ETag and login, actual iPhone service-worker update and Safari/PWA isolation, Scriptable Keychain access while locked, widget refresh/tap. No real data migrated by development.

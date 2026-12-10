@@ -26,7 +26,7 @@
  window.MoneySyncStore={snapshot:syncSnapshot,commit:syncCommit,backup:syncBackup,ready:()=>ready};
  function exportFile(name,text,mime){const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
  async function start(){
-  try{db=await openDB();state=await read();ready=true;$("status").textContent="Lưu trên thiết bị · V1.2 RC";MoneyReport.setPeriod("month");reset();tab("entry");
+  try{db=await openDB();state=await read();ready=true;$("status").textContent="Lưu trên thiết bị · V1.2";MoneyReport.setPeriod("month");reset();tab("entry");
    $("entryForm").addEventListener("submit",async e=>{e.preventDefault();if(busy)return;const amount=C.money($("amount").value);if(!amount){toast("Số tiền không hợp lệ.",true);return;}const r={id:edit?.id||crypto.randomUUID(),type,amount,category,payment,note:$("note").value.trim(),date:edit?.date||new Date().toISOString()};if(await operate({kind:"save",row:r,edit:!!edit,expected:edit},"Đã lưu "+fmt(amount)))reset();});
    $("amount").addEventListener("input",preview);
    for(const b of document.querySelectorAll("[data-key]"))b.addEventListener("click",()=>{if(busy)return;$("amount").value=MoneyExtra.keypad($("amount").value,b.dataset.key);preview();});

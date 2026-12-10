@@ -1,5 +1,5 @@
 "use strict";
-const CACHE="smart-money-pwa-static-1.2-rc";
+const CACHE="smart-money-pwa-static-1.2.0";
 const ASSETS=["./","./index.html","./core.js","./extra.js","./report-ui.js","./app.js","./cloud-p1.js","./cloud-sync.js","./cloud-ui.js","./keypad-side.js","./style.css","./manifest.webmanifest","./icon-192.png","./icon-512.png"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:"reload"}))))));
 self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith("smart-money-pwa-static-")&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));

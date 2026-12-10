@@ -17,7 +17,7 @@ jobs:
       - name: Syntax and unit regression
         run: |
           for f in core.js extra.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
-          for f in test-*.cjs widget/test-*.cjs; do if [ "$f" != test-browser.cjs ]; then node "$f" || exit 1; fi; done
+          for f in test-*.cjs widget/test-*.cjs; do if [ "$f" != test-browser.cjs ] && [ "$f" != test-upgrade.cjs ]; then node "$f" || exit 1; fi; done
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -27,6 +27,8 @@ jobs:
         engine: [chromium, webkit]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -38,3 +40,10 @@ jobs:
         env:
           BROWSER: ${{ matrix.engine }}
         run: node test-browser.cjs
+      - name: Upgrade from exact V1.1.1 and verify offline
+        env:
+          BROWSER: ${{ matrix.engine }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/smart-money-v111"
+          git archive 27061530fbd1cb68002b9f2e47412fec8d6dc988 | tar -x -C "$RUNNER_TEMP/smart-money-v111"
+          BASELINE_DIR="$RUNNER_TEMP/smart-money-v111" node test-upgrade.cjs

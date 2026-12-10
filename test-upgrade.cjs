@@ -1,0 +1,40 @@
+"use strict";
+// Real service worker + IndexedDB upgrade from the exact production baseline. No Firebase writes.
+const assert=require("node:assert/strict"),http=require("node:http"),fs=require("node:fs"),path=require("node:path"),{chromium,webkit}=require("playwright");
+const old=path.resolve(process.env.BASELINE_DIR||""),current=__dirname;
+if(!process.env.BASELINE_DIR||old===current)throw Error("BASELINE_DIR must be the extracted V1.1.1 tree");
+let root=old;
+const types={".html":"text/html",".js":"application/javascript",".css":"text/css",".png":"image/png",".webmanifest":"application/manifest+json"};
+const server=http.createServer((req,res)=>{const u=new URL(req.url,"http://localhost"),f=path.resolve(root,"."+ (u.pathname==="/"?"/index.html":u.pathname));if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return;}res.setHeader("Content-Type",types[path.extname(f)]||"application/octet-stream");res.setHeader("Cache-Control","no-store");res.end(fs.readFileSync(f));});
+async function main(){
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));const origin="http://127.0.0.1:"+server.address().port;
+ const engine=process.env.BROWSER==="webkit"?webkit:chromium,browser=await engine.launch({headless:true});
+ const context=await browser.newContext({viewport:{width:430,height:932},isMobile:true,hasTouch:true,serviceWorkers:"allow"});
+ let external=0;await context.route("https://**/*",async r=>{external++;await r.abort();});
+ const snapshot=p=>p.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open("smart-money-pwa-v1",1);r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,t=db.transaction("app"),q=t.objectStore("app").get("state");t.oncomplete=()=>{db.close();resolve(q.result);};t.onabort=()=>{db.close();reject(t.error);};};}));
+ const controlled=p=>p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ const tab=(p,t)=>p.locator('[data-tab="'+t+'"]').click();
+ async function add(p,type,keys,note){await tab(p,"entry");await p.locator('[data-type="'+type+'"]').click();await p.locator("#note").fill(note);for(const k of keys)await p.locator('[data-key="'+k+'"]').click();await p.locator("#save").click();await p.waitForFunction(()=>document.getElementById("amount").value==="");}
+ try{
+  let p=await context.newPage();await p.goto(origin+"/");await p.waitForFunction(()=>document.getElementById("status").textContent.includes("V1.1.1"));await controlled(p);
+  await add(p,"Chi",["2","5","K"],"synthetic expense");await add(p,"Thu",["1","M"],"synthetic income");
+  const before=await snapshot(p);assert.equal(before.rows.length,2);assert.equal(before.rows.reduce((s,r)=>s+r.amount,0),1025000);
+  assert.ok((await p.evaluate(()=>caches.keys())).includes("smart-money-pwa-static-1.1.1"));
+  root=current;await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update();});
+  await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return !!r.waiting;},{},{timeout:30000});
+  // The old client remains on its old cache until closed; no skipWaiting.
+  await p.reload();assert.ok((await p.locator("#status").textContent()).includes("V1.1.1")||!(await p.locator("#cloudPanel").count()));
+  await p.close();
+  p=await context.newPage();await p.goto(origin+"/");await controlled(p);
+  await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return !r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.2.0")&&!(await caches.keys()).includes("smart-money-pwa-static-1.1.1");},{},{timeout:30000});
+  await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());
+  assert.equal(await p.locator("#status").textContent(),"Lưu trên thiết bị · V1.2");assert.deepEqual(await snapshot(p),before);
+  await tab(p,"settings");assert.equal(await p.locator("#cloudStatus").textContent(),"Chưa đăng nhập.");assert.equal(await p.locator("#keypadSide").inputValue(),"left");
+  await context.setOffline(true);await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());assert.deepEqual(await snapshot(p),before);
+  await add(p,"Chi",["5","K"],"synthetic offline");const after=await snapshot(p);assert.equal(after.rows.length,3);for(const row of before.rows)assert.deepEqual(after.rows.find(r=>r.id===row.id),row);
+  await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());assert.deepEqual(await snapshot(p),after);
+  await context.setOffline(false);assert.equal(external,0);
+  console.log("PASS V1.1.1 -> V1.2: waiting worker, old cache retirement, exact state/IDs/prefs, offline reload/save, no Cloud request before opt-in");
+ }finally{await context.close();await browser.close();server.close();}
+}
+main().catch(e=>{console.error(e);server.close();process.exitCode=1;});
