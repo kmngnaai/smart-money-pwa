@@ -18,3 +18,9 @@ V1.1.1: compact dd/mm/yyyy date controls with native date inputs retained, isola
 - Once linked, three-way sync by ID with conditional ETag writes; conflicts stop, no automatic overwrite. Local save works offline. Sync on local change, online, visible and 60s while open. Remember login is optional and stores a refresh token locally, not password. Logout does not delete ledger or revoke other sessions.
 - Acceptance order: backup installed PWA; update without clearing data; verify original IDs/count/totals; sign in and link PWA first; then link empty Safari and verify same count/totals. Test synthetic add/edit/delete and offline recovery in both contexts; remove test entries and reconcile. If mismatch stop. Only then configure Widget R2 and enable quick links. Widget #quick-chi / #quick-thu routes gate on successful Cloud sync in current session; legacy #chi / #thu unchanged. No automatic transaction save. Widget link may open Safari rather than installed PWA.
 - Runtime tests still required: live Firebase CORS/ETag and login, actual iPhone service-worker update and Safari/PWA isolation, Scriptable Keychain access while locked, widget refresh/tap. No real data migrated by development.
+
+## V1.2.1 — Quick entry and Cloud status
+- Existing Widget R2 and Shortcuts URLs remain compatible. Widget refresh request stays 15 minutes.
+- Quick entry waits for verified Cloud sync, including restored login. A failed check leaves the actual Cloud error in Settings; retry or navigate away to cancel.
+- Header shows current Cloud status. Last successful sync time is from the current page session, not a promise of continuous connectivity.
+- No changes to the ledger schema, merge algorithm, credentials format, Firebase rules or widget. Close all Smart Money tabs/PWA windows and reopen to activate the new cache. Never clear site data to update.

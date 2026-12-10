@@ -26,7 +26,7 @@
  window.MoneySyncStore={snapshot:syncSnapshot,commit:syncCommit,backup:syncBackup,ready:()=>ready};
  function exportFile(name,text,mime){const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
  async function start(){
-  try{db=await openDB();state=await read();ready=true;$("status").textContent="Lưu trên thiết bị · V1.2";MoneyReport.setPeriod("month");reset();tab("entry");
+  try{db=await openDB();state=await read();ready=true;$("status").textContent="Lưu trên thiết bị · V1.2.1";MoneyReport.setPeriod("month");reset();tab("entry");
    $("entryForm").addEventListener("submit",async e=>{e.preventDefault();if(busy)return;const amount=C.money($("amount").value);if(!amount){toast("Số tiền không hợp lệ.",true);return;}const r={id:edit?.id||crypto.randomUUID(),type,amount,category,payment,note:$("note").value.trim(),date:edit?.date||new Date().toISOString()};if(await operate({kind:"save",row:r,edit:!!edit,expected:edit},"Đã lưu "+fmt(amount)))reset();});
    $("amount").addEventListener("input",preview);
    for(const b of document.querySelectorAll("[data-key]"))b.addEventListener("click",()=>{if(busy)return;$("amount").value=MoneyExtra.keypad($("amount").value,b.dataset.key);preview();});
@@ -46,8 +46,8 @@
    window.addEventListener("hashchange",routeEntry);routeEntry();window.dispatchEvent(new Event("money-local-ready"));
    document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&!busy){try{state=await read();if(!$("history").hidden)history();if(!$("report").hidden)report();}catch(e){reportError(e);}}});
   }catch(e){$("status").textContent="Không mở được kho dữ liệu";reportError(e);}
-  if("serviceWorker"in navigator){try{await navigator.serviceWorker.register("./sw.js");await navigator.serviceWorker.ready;$("offline").textContent="Đã chuẩn bị bộ nhớ offline. Kiểm tra bằng chế độ máy bay.";}catch(e){$("offline").textContent="Chưa sẵn sàng offline: "+e.message;}}
+  if("serviceWorker"in navigator){try{await navigator.serviceWorker.register("./sw.js");await navigator.serviceWorker.ready;$("offline").textContent="Đã chuẩn bị bộ nhớ offline.";}catch(e){$("offline").textContent="Chưa sẵn sàng offline: "+e.message;}}
  }
- const standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;$("mode").textContent=standalone?"Ứng dụng màn hình chính":"Trình duyệt / Phím tắt";$("storageWarning").textContent=standalone?"Bản đã ghim có kho riêng với Safari. Chỉ nhập ở một nơi cho đến khi cả hai đã liên kết và đối chiếu Cloud.":"Safari có kho riêng với ứng dụng đã ghim. Hãy liên kết và đối chiếu Cloud trước khi nhập ở cả hai nơi.";
+ const standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;$("mode").textContent=standalone?"Ứng dụng màn hình chính":"Trình duyệt / Phím tắt";$("storageWarning").textContent="Safari và ứng dụng đã ghim có kho riêng. Liên kết Cloud ở cả hai trước khi nhập.";
  start();
 })();
