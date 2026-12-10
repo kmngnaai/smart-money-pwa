@@ -21,9 +21,9 @@ async function testUI(make,mount,C){
  assert(saved.size===1&&!JSON.stringify([...saved.values()]).includes("secret"),"remember refresh only");
  await check();assert(syncCalls===0,"check before opt-in");
  await enable();assert(syncCalls===0,"cancel enable");
- allowed=true;await enable();assert(syncCalls===1&&els.cloudEnable.hidden,"explicit enable");
+ allowed=true;await enable();assert(syncCalls===1&&els.cloudEnable.hidden&&host.MoneyCloudReady===true,"explicit enable and quick gate");
  await events["money-local-change"]();assert(syncCalls===2,"local change sync");
- logout();assert(saved.size===0&&!els.cloudLogin.hidden&&els.cloudActions.hidden,"logout clears credential");
+ logout();assert(saved.size===0&&!els.cloudLogin.hidden&&els.cloudActions.hidden&&host.MoneyCloudReady===false,"logout clears credential and quick gate");
  assert(calls.filter(c=>c.url.includes("firebasedatabase.app")).every(c=>c.method==="GET"),"UI before opt-in read only");
  await cloud.resume({uid:"owner",refresh:"refresh"});assert(cloud.credential().refresh==="refresh2","resume rotates token");
  await cloud.write(C.initial(),"etag");assert(remote.format===1,"conditional write");
