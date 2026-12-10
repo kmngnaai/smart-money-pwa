@@ -21,9 +21,7 @@
 .amount-input-row{display:flex;align-items:center;gap:6px}
 .amount-input-row input{flex:1;min-width:0}
 #nativeInput{flex:0 0 44px;font-size:20px}
-.quick-amounts,.keypad{display:grid;gap:5px;margin-top:6px}
-.quick-amounts{grid-template-columns:repeat(5,minmax(0,1fr))}
-.quick-amounts button{padding:3px;min-height:44px;font-size:13px;background:var(--select);color:var(--accent)}
+.keypad{display:grid;gap:5px;margin-top:6px}
 .keypad{grid-template-columns:repeat(4,minmax(0,1fr))}
 .keypad button{font-size:21px;font-weight:650;min-height:44px;padding:4px;background:var(--bg)}
 .keypad .key-special{background:var(--select);color:var(--accent)}
