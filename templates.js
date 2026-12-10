@@ -12,6 +12,9 @@ const MoneyTemplates=(function(C){
    const {id,name,type,amount,category,payment,note}=r;return {id,name,type,amount,category,payment,note};
   });
  }
+ const backupFormat="smart-money-entry-templates-v1";
+ function encodeBackup(rows){return {format:backupFormat,templates:validate(rows)};}
+ function decodeBackup(value){if(!value||value.format!==backupFormat)throw Error("Tệp sao lưu mẫu không hợp lệ.");return validate(value.templates);}
  function apply(rows,op){
   const next=validate(rows);
   if(op.kind==="add"){next.push(op.row);}
@@ -19,9 +22,15 @@ const MoneyTemplates=(function(C){
    const i=next.findIndex(r=>r.id===op.expected?.id);
    if(i<0||JSON.stringify(next[i])!==JSON.stringify(op.expected))throw Error("Mẫu đã thay đổi; mở lại danh sách.");
    if(op.kind==="delete")next.splice(i,1);else{if(op.row.id!==next[i].id)throw Error("Không được đổi ID mẫu.");next[i]=op.row;}
+  }else if(op.kind==="merge"){
+   const map=new Map(next.map(r=>[r.id,r]));
+   for(const r of validate(op.rows)){
+    if(map.has(r.id)){if(JSON.stringify(map.get(r.id))!==JSON.stringify(r))throw Error("Trùng ID mẫu nhưng khác nội dung; chưa nhập mẫu.");}
+    else{next.push(r);map.set(r.id,r);}
+   }
   }else throw Error("Thao tác mẫu không hợp lệ.");
   return validate(next);
  }
- return {key,validate,apply};
+ return {key,validate,apply,encodeBackup,decodeBackup};
 })(typeof module!=="undefined"?require("./core.js"):MoneyCore);
 if(typeof module!=="undefined")module.exports=MoneyTemplates;

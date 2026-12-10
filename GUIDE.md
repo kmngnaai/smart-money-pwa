@@ -37,3 +37,6 @@ V1.1.1: compact dd/mm/yyyy date controls with native date inputs retained, isola
 ## V1.3.0-p2 — Reusable transaction templates (candidate)
 - Open Mẫu giao dịch thường dùng in entry. Fill type, category, payment, amount and note; enter a name and save template. Select a template and use it to fill a new draft; date is not stored in templates. Save transaction separately. Update replaces selected template with current draft; delete never deletes ledger rows.
 - Templates use a separate IndexedDB key entry-templates-v1, max 50 unique names. Device/browser local only, not included in current ledger JSON backup or Cloud. Future metadata sync/backup is a separate compatibility task. No schema-1 changes, no new network requests. Offline supported.
+
+## V1.3.0-p2b1 — Separate template backup (candidate)
+- In Dữ liệu, export Sao lưu mẫu giao dịch (JSON riêng); import with Nhập gộp mẫu giao dịch. Existing ledger JSON remains unchanged and cannot be confused with the template file. Import validates the entire file and merges by ID; identical rows are skipped, conflicting IDs or names reject the entire import. No overwrite, no transaction creation, no Cloud writes. Template backup can be manually transferred between devices; automatic Cloud sync is not included. Keep both ledger and template backup files private.
