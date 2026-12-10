@@ -11,6 +11,33 @@
   t.oncomplete=()=>resolve(next);t.onabort=()=>reject(err||t.error||Error("Không đọc/lưu được mẫu."));t.onerror=()=>{};
   r.onsuccess=()=>{try{const current=MoneyTemplates.validate(r.result??[]);next=op?MoneyTemplates.apply(current,op):current;if(op)o.put(next,MoneyTemplates.key);}catch(e){err=e;t.abort();}};
  });}
+ const templateMetaKey="entry-templates-cloud-meta-v1",templateBackupKey="entry-templates-cloud-first-backup-v1";
+ function templateSnapshot(){return new Promise((resolve,reject)=>{
+  const t=db.transaction("app"),o=t.objectStore("app"),a=o.get(MoneyTemplates.key),b=o.get(templateMetaKey),c=o.get("cloud-meta");
+  t.oncomplete=()=>{try{resolve({rows:MoneyTemplates.validate(a.result??[]),meta:b.result??null,ledgerUid:c.result?.uid??null});}catch(e){reject(e);}};
+  t.onabort=()=>reject(t.error||Error("Không đọc được kho mẫu."));
+ });}
+ function templateSyncTransaction(snap,uid,fn){return new Promise((resolve,reject)=>{
+  const t=db.transaction("app","readwrite"),o=t.objectStore("app"),a=o.get(MoneyTemplates.key),b=o.get(templateMetaKey),c=o.get("cloud-meta"),d=o.get(templateBackupKey);let result,err;
+  t.oncomplete=()=>resolve(result);t.onabort=()=>reject(err||t.error||Error("Không lưu được đồng bộ mẫu."));t.onerror=()=>{};
+  d.onsuccess=()=>{try{if(c.result?.uid!==uid||JSON.stringify(b.result??null)!==JSON.stringify(snap.meta))throw Error("Phiên đồng bộ mẫu đã thay đổi.");
+   result=fn(o,MoneyTemplates.validate(a.result??[]),d.result);
+  }catch(e){err=e;t.abort();}};
+ });}
+ function templateSyncBackup(snap,uid){return templateSyncTransaction(snap,uid,(o,rows,saved)=>{
+  if(!MoneyTemplateSync.same(rows,snap.rows))throw Error("Mẫu đã thay đổi; xác nhận lại.");
+  if(saved&&saved.uid!==uid)throw Error("Bản sao mẫu thuộc tài khoản khác.");
+  if(!saved)o.put({uid,rows,createdAt:new Date().toISOString()},templateBackupKey);
+ });}
+ async function templateSyncCommit(snap,meta,merge){
+  const rows=await templateSyncTransaction(snap,meta.uid,(o,current)=>{
+   const next=merge(snap.rows,current,meta.base);
+   if(!MoneyTemplateSync.same(next,current))o.put(next,MoneyTemplates.key);
+   o.put(meta,templateMetaKey);return next;
+  });
+  if($("templatePanel").open)await refreshTemplates();return rows;
+ }
+ window.MoneyTemplateStore={snapshot:templateSnapshot,backup:templateSyncBackup,commit:templateSyncCommit};
  function selectedTemplate(){return templates.find(r=>r.id===$("templateSelect").value);}
  function templateButtons(){const selected=!!selectedTemplate();for(const id of ["templateLoad","templateUpdate","templateDelete"])$(id).disabled=templateBusy||!selected;$("templateAdd").disabled=templateBusy;$("templateSelect").disabled=templateBusy;$("templateBackup").disabled=templateBusy;$("templateRestore").disabled=templateBusy;}
  function renderTemplates(id="",preserveName=false){
@@ -30,7 +57,7 @@
     if(kind==="update"&&!confirm("Cập nhật mẫu "+selected.name+" bằng nội dung đang nhập?"))return;
     op={kind,row,expected:selected};
    }
-   templateBusy=true;templateButtons();templates=await templateStore(op);renderTemplates(op.row?.id||"");toast(kind==="delete"?"Đã xóa mẫu":"Đã lưu mẫu (chưa ghi giao dịch)");
+   templateBusy=true;templateButtons();templates=await templateStore(op);renderTemplates(op.row?.id||"");toast(kind==="delete"?"Đã xóa mẫu":"Đã lưu mẫu (chưa ghi giao dịch)");window.dispatchEvent(new Event("money-template-change"));
   }catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}
  }
  function loadTemplate(){
@@ -66,7 +93,7 @@
  window.MoneySyncStore={snapshot:syncSnapshot,commit:syncCommit,backup:syncBackup,ready:()=>ready};
  function exportFile(name,text,mime){const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
  async function start(){
-  try{db=await openDB();state=await read();ready=true;$("status").textContent="Lưu trên thiết bị · V1.3.0-p2b1";MoneyReport.setPeriod("month");reset();tab("entry");
+  try{db=await openDB();state=await read();ready=true;$("status").textContent="Lưu trên thiết bị · V1.3.0-p2b2";MoneyReport.setPeriod("month");reset();tab("entry");
    $("entryForm").addEventListener("submit",async e=>{e.preventDefault();if(busy||pendingQuick)return;const amount=C.money($("amount").value);if(!amount){toast("Số tiền không hợp lệ.",true);return;}let timestamp;try{timestamp=entryTimestamp();}catch(e){reportError(e);return;}const r={id:edit?.id||crypto.randomUUID(),type,amount,category,payment,note:$("note").value.trim(),date:timestamp};if(await operate({kind:"save",row:r,edit:!!edit,expected:edit},"Đã lưu "+fmt(amount)))reset();});
    $("templatePanel").addEventListener("toggle",()=>{if($("templatePanel").open)refreshTemplates();});
    $("templateSelect").addEventListener("change",()=>{$("templateName").value=selectedTemplate()?.name||"";templateButtons();});
@@ -81,7 +108,8 @@
    for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{if(!busy)tab(b.dataset.tab);});for(const b of document.querySelectorAll("[data-period]"))b.addEventListener("click",()=>{MoneyReport.setPeriod(b.dataset.period);report();});for(const id of ["dateFrom","dateTo"])$(id).addEventListener("change",()=>{MoneyReport.setPeriod("custom");report();});$("search").addEventListener("input",history);
    $("backup").addEventListener("click",async()=>{try{state=await read();exportFile("SmartMoney-"+new Date().toISOString().slice(0,10)+".json",JSON.stringify(state,null,2),"application/json");}catch(e){reportError(e);}});
    $("templateBackup").addEventListener("click",async()=>{if(templateBusy)return;templateBusy=true;templateButtons();try{const rows=await templateStore();exportFile("SmartMoney-templates-"+new Date().toISOString().slice(0,10)+".json",JSON.stringify(MoneyTemplates.encodeBackup(rows),null,2),"application/json");}catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}});
-   $("templateRestore").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f||templateBusy)return;templateBusy=true;templateButtons();try{if(f.size>1024*1024)throw Error("Tệp mẫu quá lớn.");const rows=MoneyTemplates.decodeBackup(JSON.parse(await f.text()));if(confirm("Nhập gộp "+rows.length+" mẫu? Không ghi đè mẫu hoặc giao dịch đang có.")){const id=$("templateSelect").value;templates=await templateStore({kind:"merge",rows});renderTemplates(id,true);toast("Đã nhập gộp mẫu (không ghi đè).");}}catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}});
+   $("templateRestore").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f||templateBusy)return;templateBusy=true;templateButtons();try{if(f.size>1024*1024)throw Error("Tệp mẫu quá lớn.");const rows=MoneyTemplates.decodeBackup(JSON.parse(await f.text()));if(confirm("Nhập gộp "+rows.length+" mẫu? Không ghi đè mẫu hoặc giao dịch đang có.")){const id=$("templateSelect").value;templates=await templateStore({kind:"merge",rows});renderTemplates(id,true);toast("Đã nhập gộp mẫu (không ghi đè).");window.dispatchEvent(new Event("money-template-change"));}}catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}});
+   $("templateFirstBackup").addEventListener("click",async()=>{try{const saved=await req(db.transaction("app").objectStore("app").get(templateBackupKey));if(!saved)throw Error("Chưa có bản sao mẫu trước đồng bộ.");exportFile("SmartMoney-templates-before-cloud.json",JSON.stringify(MoneyTemplates.encodeBackup(saved.rows),null,2),"application/json");}catch(e){reportError(e);}});
    $("cloudBackup").addEventListener("click",async()=>{try{await exportFirstBackup();}catch(e){reportError(e);}});
    $("csv").addEventListener("click",async()=>{try{state=await read();exportFile("SmartMoney.csv",C.csv(state.rows),"text/csv;charset=utf-8");}catch(e){reportError(e);}});
    $("restore").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f||busy)return;try{if(f.size>20*1024*1024)throw Error("Tệp quá lớn.");const b=C.validate(JSON.parse(await f.text()));if(confirm("Nhập gộp "+b.rows.length+" giao dịch? Không ghi đè dữ liệu đang có.")){if(await operate({kind:"merge",state:b},"Đã nhập bản sao lưu"))reset();}}catch(e){reportError(e);}});

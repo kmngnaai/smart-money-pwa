@@ -40,3 +40,6 @@ V1.1.1: compact dd/mm/yyyy date controls with native date inputs retained, isola
 
 ## V1.3.0-p2b1 — Separate template backup (candidate)
 - In Dữ liệu, export Sao lưu mẫu giao dịch (JSON riêng); import with Nhập gộp mẫu giao dịch. Existing ledger JSON remains unchanged and cannot be confused with the template file. Import validates the entire file and merges by ID; identical rows are skipped, conflicting IDs or names reject the entire import. No overwrite, no transaction creation, no Cloud writes. Template backup can be manually transferred between devices; automatic Cloud sync is not included. Keep both ledger and template backup files private.
+
+## V1.3.0-p2b2 — Template Cloud (candidate)
+- Link the existing ledger first, then in Dữ liệu choose Bật đồng bộ mẫu Cloud on each device. Explicit confirmation and local first backup. Independent owner-scoped entry-templates-v1 endpoint with ETag and readback; no change to money-v1, widget, or Firebase rules. Same ID updates/deletes merge against last verified base; conflicting IDs/names stop without overwriting. Offline edits remain local; retry after reconnect. Export template JSON and first backup separately. Actual authenticated production permission and iPhone remain to be verified; HTTP denial is isolated from ledger sync.

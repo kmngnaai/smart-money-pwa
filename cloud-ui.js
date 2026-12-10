@@ -29,6 +29,7 @@ if(typeof module!=="undefined")module.exports=mountP3;
 else {try{
  const cloud=makeMoneyCloud({base:"https://smart-money-327bf-default-rtdb.asia-southeast1.firebasedatabase.app",key:"AIzaSyBCVm7NERu-tCw0L6yLDLxH4wSfaQnAzeA",validate:MoneyCore.validate});
  const storage={getItem:k=>window.localStorage.getItem(k),setItem:(k,v)=>window.localStorage.setItem(k,v),removeItem:k=>window.localStorage.removeItem(k)};
+ mountTemplateCloud({doc:document,host:window,cloud,store:window.MoneyTemplateStore,sync:window.MoneyTemplateSync.sync,confirmAttach:p=>confirm("Bật đồng bộ mẫu với tài khoản Cloud đang liên kết?\\nThiết bị: "+p.local+" · Cloud: "+p.remote+" · Sau gộp: "+p.result+"\\nKhông thay đổi giao dịch. Ứng dụng lưu bản sao mẫu trước khi liên kết.")});
  mountP3({doc:document,cloud,store:window.MoneySyncStore,sync:window.MoneySync.sync,prepare:window.MoneySync.prepare,storage,host:window,confirmEnable:p=>{
  const fmt=t=>t? t.count+" giao dịch | Thu "+t.income.toLocaleString("vi-VN")+" đ | Chi "+t.expense.toLocaleString("vi-VN")+" đ":"Chưa có kho";
  const mode={upload:"Đưa dữ liệu thiết bị lên Cloud",download:"Nhận dữ liệu Cloud vào thiết bị trống",match:"Liên kết hai kho giống nhau"}[p.mode];

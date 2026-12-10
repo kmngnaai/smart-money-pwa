@@ -6,7 +6,7 @@ const server=http.createServer((req,res)=>{const url=new URL(req.url,"http://loc
 async function main(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));const origin="http://127.0.0.1:"+server.address().port;
  const engine=process.env.BROWSER==="webkit"?webkit:chromium,browser=await engine.launch({headless:true});
- let remote=null,version=0,writes=0;
+ let remote=null,version=0,writes=0,templateRemote=null,templateVersion=0,templateWrites=0,templateDenied=false;
  const contexts=[];
  async function device(hash=""){
   const context=await browser.newContext({serviceWorkers:"block",viewport:{width:430,height:932},isMobile:true,hasTouch:true});contexts.push(context);const page=await context.newPage();let offline=false,refreshGate=null;
@@ -16,6 +16,11 @@ async function main(){
    if(method==="OPTIONS"){await route.fulfill({status:204,headers});return;}
    if(url.startsWith("https://identitytoolkit.googleapis.com/")){await send(200,{localId:"owner",idToken:"test-token",refreshToken:"test-refresh",expiresIn:"3600"});return;}
    if(url.startsWith("https://securetoken.googleapis.com/")){if(refreshGate)await refreshGate;await send(200,{user_id:"owner",id_token:"test-token",refresh_token:"test-refresh",expires_in:"3600"});return;}
+   if(url.includes("/users/owner/entry-templates-v1.json?auth=")){
+    headers.etag='"'+templateVersion+'"';if(templateDenied){await send(403,{});return;}
+    if(method==="GET"){await send(200,templateRemote);return;}
+    if(method==="PUT"){if(q.headers()["if-match"]!==headers.etag){await send(412,templateRemote);return;}templateRemote=q.postDataJSON();templateVersion++;templateWrites++;headers.etag='"'+templateVersion+'"';await send(200,templateRemote);return;}
+   }
    if(!url.includes("/users/owner/money-v1.json?auth=")){await send(403,{});return;}
    if(method==="GET"){await send(200,remote);return;}
    if(method==="PUT"){if(q.headers()["if-match"]!=='"'+version+'"'){await send(412,remote);return;}remote=q.postDataJSON();version++;writes++;headers.etag='"'+version+'"';await send(200,remote);return;}
@@ -114,6 +119,24 @@ async function main(){
   await tab(z,"entry");await z.locator("#templatePanel summary").click();await z.waitForFunction(()=>document.getElementById("templateSelect").options.length===2);await z.locator("#templateSelect").selectOption(tid);await z.locator("#templateLoad").click();assert.equal(await z.locator("#amount").inputValue(),"4000");assert.equal(await z.locator("#note").inputValue(),"synthetic template note");assert.deepEqual(await snap(z),zBefore);
   console.log("PASS template JSON export/import, idempotence, conflict rejection, wrong-file rejection, no ledger or Cloud write");
   console.log("PASS template save/load/reload/rename/delete, explicit ledger save, local-only storage, no implicit Cloud write");
+  // Existing linked ledger, opt-in only; separate endpoint and independent status.
+  assert.equal(templateWrites,0);await tab(p,"settings");await p.locator("#cloudCheck").click();await status(p);
+  const ledgerBefore=JSON.stringify(remote),ledgerWrites=writes;
+  const templateStatus=(page,message)=>page.waitForFunction(message=>document.getElementById("templateCloudStatus").textContent.includes(message)&&!document.getElementById("templateCloudCheck").disabled,message);
+  await p.locator("#templateRestore").setInputFiles({name:"synthetic.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(exported.data))});
+  await p.waitForFunction(()=>document.getElementById("toast").textContent.includes("Đã nhập gộp mẫu"));
+  templateDenied=true;await p.locator("#templateCloudEnable").click();await templateStatus(p,"HTTP 403");assert.equal(templateWrites,0);assert.equal((await p.evaluate(()=>MoneyTemplateStore.snapshot())).meta,null);
+  templateDenied=false;await p.locator("#templateCloudEnable").click();await templateStatus(p,"Đã đồng bộ (1)");assert.equal(templateWrites,1);
+  await tab(q,"settings");await q.locator("#cloudCheck").click();await status(q);const ledgerAfterQ=JSON.stringify(remote),writesAfterQ=writes;
+  await q.locator("#templateCloudEnable").click();await templateStatus(q,"Đã đồng bộ (1)");assert.equal(templateWrites,1);
+  await tab(q,"entry");if(!(await q.locator("#templatePanel").getAttribute("open")!==null))await q.locator("#templatePanel summary").click();
+  await q.locator("#templateSelect").selectOption(tid);await q.locator("#templateLoad").click();assert.equal(await q.locator("#amount").inputValue(),"4000");
+  await q.locator("#templatePanel summary").click();await q.locator("#templateSelect").selectOption(tid);await q.locator("#templateName").fill("Cloud renamed");await q.locator("#templateUpdate").click();await q.waitForFunction(()=>document.getElementById("templateCloudStatus").textContent.includes("Đã đồng bộ (1)")&&!document.getElementById("templateCloudCheck").disabled&&document.getElementById("templateSelect").selectedOptions[0]?.textContent.includes("Cloud renamed"));
+  await tab(p,"settings");await p.locator("#templateCloudCheck").click();await templateStatus(p,"Đã đồng bộ (1)");assert.equal((await p.evaluate(()=>MoneyTemplateStore.snapshot())).rows[0].name,"Cloud renamed");
+  await tab(q,"entry");await q.locator("#templateDelete").click();await q.waitForFunction(()=>document.getElementById("templateCloudStatus").textContent.includes("Đã đồng bộ (0)"));
+  await p.locator("#templateCloudCheck").click();await templateStatus(p,"Đã đồng bộ (0)");assert.deepEqual((await p.evaluate(()=>MoneyTemplateStore.snapshot())).rows,[]);
+  assert.equal(JSON.stringify(remote),ledgerAfterQ);assert.equal(writes,writesAfterQ);assert.equal(ledgerBefore,ledgerAfterQ);assert.equal(ledgerWrites,writesAfterQ);
+  console.log("PASS template Cloud opt-in, denial isolation, cross-device add/rename/delete, ledger unchanged");
   console.log("PASS browser IndexedDB, keypad settings, first backup, opt-in migration, cross-context, quick route, offline retry, delete");
  }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
 }

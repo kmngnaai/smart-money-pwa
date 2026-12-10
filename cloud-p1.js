@@ -88,6 +88,34 @@ function makeMoneyCloud({base,key,uid,validate,fetcher=fetch,clock=Date.now}) {
     if(r.status===412)throw Error("Cloud changed; retry sync");
     if(r.status!==200||JSON.stringify(decode(r.data))!==JSON.stringify(validate(state)))throw Error("Cloud write not verified");
   }
-  return {signIn,signOut,read,initialUpload,write,credential,resume};
+  // Separate versioned metadata; the old money-v1 path and encoding are untouched.
+  async function templateRequest(owner,options){
+    const current=generation;
+    if(!session||session.uid!==owner)throw Error("Cloud account mismatch");
+    const id=await token();
+    if(current!==generation||session?.uid!==owner)throw Error("Cloud session changed");
+    const r=await request(base+"/users/"+encodeURIComponent(owner)+"/entry-templates-v1.json?auth="+encodeURIComponent(id),options);
+    if(current!==generation||session?.uid!==owner)throw Error("Cloud session changed");
+    return r;
+  }
+  function decodeTemplates(data){
+    if(data===null)return null;
+    if(!data||data.format!==1||typeof data.json!=="string")throw Error("Unknown template Cloud format");
+    const rows=JSON.parse(data.json);
+    if(!Array.isArray(rows))throw Error("Invalid template Cloud payload");
+    return rows;
+  }
+  async function readTemplates(owner){
+    const r=await templateRequest(owner,{headers:{"X-Firebase-ETag":"true"}});
+    if(r.status!==200||!r.etag)throw Error("Không đọc được mẫu Cloud (HTTP "+r.status+")");
+    return {rows:decodeTemplates(r.data),etag:r.etag};
+  }
+  async function writeTemplates(owner,rows,etag){
+    if(typeof etag!=="string"||!etag)throw Error("Missing template ETag");
+    const r=await templateRequest(owner,{method:"PUT",headers:{"Content-Type":"application/json","if-match":etag},body:JSON.stringify({format:1,json:JSON.stringify(rows)})});
+    if(r.status===412)throw Error("Mẫu Cloud đã thay đổi; thử lại.");
+    if(r.status!==200||JSON.stringify(decodeTemplates(r.data))!==JSON.stringify(rows))throw Error("Chưa xác minh ghi mẫu Cloud (HTTP "+r.status+")");
+  }
+  return {signIn,signOut,read,initialUpload,write,credential,resume,readTemplates,writeTemplates};
 }
 if(typeof module!=="undefined")module.exports=makeMoneyCloud;
