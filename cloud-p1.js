@@ -22,6 +22,11 @@ function makeMoneyCloud({base,key,uid,validate,fetcher=fetch,clock=Date.now}) {
     session={uid:user,token,refresh:next,expires:clock()+seconds*1000};
   }
   function signOut(){generation++;session=null;}
+  function credential(){return session?{uid:session.uid,refresh:session.refresh}:null;}
+  async function resume(saved){
+    signOut();if(!saved||typeof saved.uid!=="string"||!saved.uid||typeof saved.refresh!=="string"||!saved.refresh)throw Error("Invalid saved session");
+    session={uid:saved.uid,refresh:saved.refresh,token:"",expires:0};try{await token();return {uid:session.uid};}catch(e){signOut();throw e;}
+  }
   async function signIn(email,password){
     signOut();const current=generation;
     const r=await request(authBase,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password,returnSecureToken:true})});
@@ -32,12 +37,12 @@ function makeMoneyCloud({base,key,uid,validate,fetcher=fetch,clock=Date.now}) {
   }
   async function token(){
     if(!session)throw Error("Cloud login required");
-    if(session.expires-clock()>60000)return session.token;
+    if(session.token&&session.expires-clock()>60000)return session.token;
     const current=generation;
     const r=await request(refreshBase,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(session.refresh)});
     if(current!==generation)throw Error("Cloud session changed");
-    if(r.status!==200){signOut();throw Error("Cloud session expired");}
-    accept(r.data,true);return session.token;
+    if(r.status!==200){if(r.status===400||r.status===401||r.status===403)signOut();throw Error("Cloud session refresh failed");}
+    try{accept(r.data,true);}catch(e){signOut();throw e;}return session.token;
   }
   function encode(state){return {format:1,json:JSON.stringify(validate(state))};}
   function decode(data){
@@ -74,6 +79,15 @@ function makeMoneyCloud({base,key,uid,validate,fetcher=fetch,clock=Date.now}) {
     if(current!==generation||JSON.stringify(confirmed.state)!==JSON.stringify(state))throw Error("Cloud verification failed; retain local data");
     return {status:"uploaded",state:confirmed.state};
   }
-  return {signIn,signOut,read,initialUpload};
+  async function write(state,etag){
+    if(typeof etag!=="string"||!etag)throw Error("Missing ETag");
+    const payload=encode(state),current=generation,id=await token();
+    if(current!==generation)throw Error("Cloud session changed");
+    const r=await request(endpoint()+"?auth="+encodeURIComponent(id),{method:"PUT",headers:{"Content-Type":"application/json","if-match":etag},body:JSON.stringify(payload)});
+    if(current!==generation)throw Error("Cloud session changed; verify before retry");
+    if(r.status===412)throw Error("Cloud changed; retry sync");
+    if(r.status!==200||JSON.stringify(decode(r.data))!==JSON.stringify(validate(state)))throw Error("Cloud write not verified");
+  }
+  return {signIn,signOut,read,initialUpload,write,credential,resume};
 }
 if(typeof module!=="undefined")module.exports=makeMoneyCloud;

@@ -60,3 +60,5 @@
 #cloudPanel h3{margin:0 0 8px}#cloudLogin{display:grid;gap:7px}#cloudLogin button{background:var(--accent);color:#fff;font-weight:650}#cloudStatus,#cloudCount{overflow-wrap:anywhere;margin:6px 0 10px}
 
 .keypad-setting{display:grid;gap:6px;margin:10px 0}.keypad-setting select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px;max-width:100%}
+
+.remember-cloud{display:flex;align-items:center;gap:8px}.remember-cloud input{width:20px;min-height:20px;flex:0 0 20px}
