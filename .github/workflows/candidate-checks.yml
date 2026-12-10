@@ -1,7 +1,7 @@
 name: Smart Money candidate checks
 on:
   push:
-    branches: [v1.2-release-candidate, v1.2.1-candidate, v1.2.2-candidate, widget-r3-candidate, v1.3-p1-candidate, v1.3-p2-candidate, v1.3-p2b-backup-candidate, v1.3-p2b-cloud-candidate]
+    branches: [v1.2-release-candidate, v1.2.1-candidate, v1.2.2-candidate, widget-r3-candidate, v1.3-p1-candidate, v1.3-p2-candidate, v1.3-p2b-backup-candidate, v1.3-p2b-cloud-candidate, v1.4-p0-candidate]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
           node-version: '22'
       - name: Syntax and unit regression
         run: |
-          for f in core.js extra.js templates.js templates-sync.js templates-cloud-ui.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
+          for f in core.js categories.js extra.js templates.js templates-sync.js templates-cloud-ui.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
           node --input-type=module --check < widget/SmartMoneyWidgetR3.js
           for f in test-*.cjs widget/test-*.cjs; do if [ "$f" != test-browser.cjs ] && [ "$f" != test-upgrade.cjs ]; then node "$f" || exit 1; fi; done
   browser:
