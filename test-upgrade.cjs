@@ -26,9 +26,9 @@ async function main(){
   await p.reload();await p.waitForFunction(v=>document.getElementById("status").textContent==="Lưu trên thiết bị · V"+v,baseline);
   await p.close();
   p=await context.newPage();await p.goto(origin+"/");await controlled(p);
-  await p.waitForFunction(async oldCache=>{const r=await navigator.serviceWorker.getRegistration();return !r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.2.2")&&!(await caches.keys()).includes(oldCache);},oldCache,{timeout:30000});
+  await p.waitForFunction(async oldCache=>{const r=await navigator.serviceWorker.getRegistration();return !r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.3.0-p1")&&!(await caches.keys()).includes(oldCache);},oldCache,{timeout:30000});
   await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());
-  assert.equal(await p.locator("#status").textContent(),"Lưu trên thiết bị · V1.2.2");assert.deepEqual(await snapshot(p),before);
+  assert.equal(await p.locator("#status").textContent(),"Lưu trên thiết bị · V1.3.0-p1");assert.deepEqual(await snapshot(p),before);
   await tab(p,"settings");assert.equal(await p.locator("#cloudStatus").textContent(),"Chưa đăng nhập.");assert.equal(await p.locator("#keypadSide").inputValue(),"left");
   console.log("PASS exact V"+baseline+" state after worker activation");
   // Stop the origin itself. WebKit's Playwright offline emulation returned an internal
@@ -39,7 +39,7 @@ async function main(){
   await add(p,"Chi",["5","K"],"synthetic offline");const after=await snapshot(p);assert.equal(after.rows.length,3);for(const row of before.rows)assert.deepEqual(after.rows.find(r=>r.id===row.id),row);
   await p.goto(origin+"/?offline=2");await p.waitForFunction(()=>window.MoneySyncStore?.ready());assert.deepEqual(await snapshot(p),after);
   if(process.env.BROWSER!=="webkit")await context.setOffline(false);assert.equal(external,0);
-  console.log("PASS V"+baseline+" -> V1.2.2: waiting worker, old cache retirement, exact state/IDs/prefs, offline reload/save, no Cloud request before opt-in");
+  console.log("PASS V"+baseline+" -> V1.3.0-p1: waiting worker, old cache retirement, exact state/IDs/prefs, offline reload/save, no Cloud request before opt-in");
  }finally{await context.close();await browser.close();server.close();}
 }
 main().catch(e=>{console.error(e);server.close();process.exitCode=1;});

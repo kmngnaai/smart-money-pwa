@@ -62,3 +62,6 @@
 .keypad-setting{display:grid;gap:6px;margin:10px 0}.keypad-setting select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px;max-width:100%}
 
 .remember-cloud{display:flex;align-items:center;gap:8px}.remember-cloud input{width:20px;min-height:20px;flex:0 0 20px}
+
+/* V1.3 P1: compact date choice; keep the keypad and Save in their original positions. */
+.entry-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}.entry-heading h2{margin:0;min-width:0}.entry-heading select{font:inherit;font-size:14px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;min-height:44px;max-width:46%;padding:4px 6px}.entry-date-field{display:flex;align-items:center;gap:8px;margin:0 0 8px}.entry-date-field input{flex:1;min-width:0;max-width:100%;color:var(--text)}

@@ -65,6 +65,20 @@ async function main(){
   // Navigation during a pending route never steals focus; gate stays until verification.
   a.offline(true);await p.evaluate(()=>location.hash="#quick-thu");await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));await tab(p,"history");a.offline(false);await p.evaluate(()=>window.dispatchEvent(new Event("online")));await status(p);assert.equal(await p.locator('[data-page="history"]').isVisible(),true);
   console.log("PASS warm quick route, real failure, retry, cancel");
+  // New date UI on the linked device; verify persisted and synced exact date.
+  await tab(p,"entry");await p.locator('[data-type="Chi"]').click();
+  assert.equal(await p.locator("#entryDateMode").inputValue(),"today");
+  const expected=await p.evaluate(()=>{const now=new Date(),y=new Date(now);y.setDate(y.getDate()-1);return {today:MoneyExtra.day(now),yesterday:MoneyExtra.day(y)};});
+  await p.locator("#entryDateMode").selectOption("yesterday");await p.locator('[data-key="8"]').click();await p.locator('[data-key="K"]').click();await p.locator("#note").fill("synthetic backfill");
+  await p.locator('[data-type="Thu"]').click();assert.equal(await p.locator("#entryDateMode").inputValue(),"yesterday");await p.locator('[data-type="Chi"]').click();
+  await p.locator("#save").click();await waitRows(p,3);await status(p);
+  const saved=(await snap(p)).state.rows.find(r=>r.note==="synthetic backfill");assert.equal(saved.amount,8000);assert.equal(await p.evaluate(d=>MoneyExtra.day(new Date(d)),saved.date),expected.yesterday);assert.equal(JSON.parse(remote.json).rows.find(r=>r.id===saved.id).date,saved.date);
+  assert.equal(await p.locator("#entryDateMode").inputValue(),"today");
+  await tab(p,"history");await p.locator(".record").filter({hasText:"synthetic backfill"}).getByRole("button",{name:"Sửa"}).click();assert.equal(await p.locator("#entryDate").inputValue(),expected.yesterday);await p.locator("#note").fill("synthetic backfill edited");await p.locator("#save").click();await p.waitForFunction(id=>window.MoneySyncStore.snapshot().then(s=>s.state.rows.find(r=>r.id===id)?.note==="synthetic backfill edited"),saved.id);await status(p);assert.equal((await snap(p)).state.rows.find(r=>r.id===saved.id).date,saved.date);
+  await tab(p,"history");await p.locator(".record").filter({hasText:"synthetic backfill edited"}).getByRole("button",{name:"Sửa"}).click();await p.locator("#entryDate").fill("2024-02-29");await p.locator("#save").click();await p.waitForFunction(id=>window.MoneySyncStore.snapshot().then(s=>MoneyExtra.day(new Date(s.state.rows.find(r=>r.id===id).date))==="2024-02-29"),saved.id);await status(p);
+  await p.locator("#entryDateMode").selectOption("custom");await p.locator("#entryDate").fill("");await p.locator('[data-key="1"]').click();assert.equal(await p.locator("#save").isDisabled(),true);const beforeInvalid=await snap(p);await p.evaluate(()=>document.getElementById("entryForm").dispatchEvent(new Event("submit",{cancelable:true})));assert.deepEqual(await snap(p),beforeInvalid);
+  await p.locator("#entryDateMode").selectOption("today");await p.locator('[data-key="C"]').click();
+  console.log("PASS date backfill, type switch, linked sync, edit preserve timestamp/change date, invalid synthetic submit");
   console.log("PASS browser IndexedDB, keypad settings, first backup, opt-in migration, cross-context, quick route, offline retry, delete");
  }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
 }

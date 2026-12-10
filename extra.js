@@ -19,6 +19,16 @@ const MoneyExtra = (function extraFactory(C){
  function parseDay(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return null;const [y,m,d]=s.split("-").map(Number);if(y<1000||y>9999)return null;const dt=new Date(y,m-1,d,12);return day(dt)===s?dt:null;}
  function plus(d,n){const a=new Date(d);a.setDate(a.getDate()+n);return a;}
  const monday=d=>plus(d,-((d.getDay()+6)%7));
+ // A calendar date is local, not UTC. Preserve the exact original timestamp
+ // when editing without changing its calendar day; use noon for date-only backfill.
+ function entryDate(mode,custom,original=null,now=new Date()){
+  const today=day(now),key=mode==="today"?today:mode==="yesterday"?day(plus(now,-1)):mode==="custom"?custom:null;
+  const chosen=typeof key==="string"?parseDay(key):null;
+  if(!chosen)throw Error("Chọn ngày giao dịch hợp lệ.");
+  if(original&&Number.isFinite(Date.parse(original))&&day(new Date(original))===key)return original;
+  if(key>today)throw Error("Ngày giao dịch không được sau hôm nay.");
+  return (key===today?now:chosen).toISOString();
+ }
  function preset(mode,now=new Date()){
   const d=new Date(now.getFullYear(),now.getMonth(),now.getDate(),12);let from,to;
   if(mode==="day")from=to=d;
@@ -44,5 +54,5 @@ const MoneyExtra = (function extraFactory(C){
  }
  function route(hash){return ({"#chi":"Chi","#thu":"Thu","#report":"report"})[String(hash).toLowerCase()]||null;}
  function quickRoute(hash){return ({"#quick-chi":"Chi","#quick-thu":"Thu"})[String(hash).toLowerCase()]||null;}
- return {keypad,parseDay,preset,summarize,route,quickRoute};
+ return {keypad,day,parseDay,entryDate,preset,summarize,route,quickRoute};
 })(MoneyCore);
