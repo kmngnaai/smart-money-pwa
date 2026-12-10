@@ -51,6 +51,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/smart-money-v121"
           git archive f4946e35a12cfb5bd3500f8e1fc94d1ee3b82942 | tar -x -C "$RUNNER_TEMP/smart-money-v121"
           BASELINE_DIR="$RUNNER_TEMP/smart-money-v121" QUICK_REPRO=2 node test-browser.cjs
+      - name: Reproduce template refresh race on exact P2a candidate
+        if: github.ref_name == 'v1.3-p2-candidate'
+        env:
+          BROWSER: ${{ matrix.engine }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/smart-money-p2-race"
+          git archive ad8aa64bf15aaee26836838ab504e688d877fe5b | tar -x -C "$RUNNER_TEMP/smart-money-p2-race"
+          BASELINE_DIR="$RUNNER_TEMP/smart-money-p2-race" TEMPLATE_RACE_REPRO=1 node test-browser.cjs
       - name: Browser integration with mocked Firebase
         env:
           BROWSER: ${{ matrix.engine }}

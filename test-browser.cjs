@@ -44,7 +44,17 @@ async function main(){
   if(baseline===1){assert.equal(await p.locator("#toast.error").isVisible(),true);console.log("REPRODUCED V1.2: false login toast survives successful cold quick route");}
   if(!baseline){await p.waitForFunction(()=>!document.getElementById("save").disabled);assert.equal(await p.locator("#amount").inputValue(),"7000");assert.equal(await p.locator("#note").inputValue(),"draft during restore");assert.equal(await p.locator("#toast").isVisible(),false);assert.equal(await p.locator("#quickStatus").isVisible(),false);await p.locator('[data-key="C"]').click();await p.locator("#note").fill("");console.log("PASS cold quick route direct entry, guarded save, preserved draft, no false toast");}
  }
+ async function templateRefreshRace(p,repro=false){
+  // Force a delayed toggle after the user has already typed a name.
+  await p.evaluate(()=>{const panel=document.getElementById("templatePanel");panel.open=true;document.getElementById("templateName").value="synthetic typed before refresh";panel.dispatchEvent(new Event("toggle"));});
+  await p.waitForFunction(()=>!document.getElementById("templateAdd").disabled);
+  const actual=await p.locator("#templateName").inputValue();
+  if(repro){assert.equal(actual,"");console.log("REPRODUCED P2a: delayed template refresh erased typed name");}
+  else{assert.equal(actual,"synthetic typed before refresh");console.log("PASS delayed template refresh preserves typed name");}
+  await p.evaluate(()=>{document.getElementById("templatePanel").open=false;document.getElementById("templateName").value="";});
+ }
  try{
+  if(process.env.TEMPLATE_RACE_REPRO){const d=await device();await templateRefreshRace(d.page,true);return;}
   if(process.env.QUICK_REPRO){const d=await device();await add(d.page,["1","K"]);await waitRows(d.page,1);await login(d.page,true);await d.page.locator("#cloudEnable").click();await status(d.page);await coldQuick(d,Number(process.env.QUICK_REPRO));return;}
   const a=await device(),p=a.page;await tab(p,"settings");assert.equal(await p.locator("#keypadSide").inputValue(),"left");await p.locator("#keypadSide").selectOption("right");await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());await tab(p,"settings");assert.equal(await p.locator("#keypadSide").inputValue(),"right");await tab(p,"entry");assert.equal(await p.locator("#keypad button").first().getAttribute("data-key"),"1");assert.equal(await p.locator("#keypadSide").isVisible(),false);
   await add(p,["2","5","K"]);await waitRows(p,1);const original=(await snap(p)).state.rows[0];assert.equal(original.amount,25000);await login(p,true);assert.equal(writes,0);await p.locator("#cloudEnable").click();await status(p);assert.equal(JSON.parse(remote.json).rows[0].id,original.id);
@@ -79,6 +89,7 @@ async function main(){
   await p.locator("#entryDateMode").selectOption("custom");await p.locator("#entryDate").fill("");await p.locator('[data-key="1"]').click();assert.equal(await p.locator("#save").isDisabled(),true);const beforeInvalid=await snap(p);await p.evaluate(()=>document.getElementById("entryForm").dispatchEvent(new Event("submit",{cancelable:true})));assert.deepEqual(await snap(p),beforeInvalid);
   await p.locator("#entryDateMode").selectOption("today");await p.locator('[data-key="C"]').click();
   console.log("PASS date backfill, type switch, linked sync, edit preserve timestamp/change date, invalid synthetic submit");
+  await templateRefreshRace(p);
   const beforeTemplate=await snap(p),beforeWrites=writes;
   await p.locator('[data-key="4"]').click();await p.locator('[data-key="K"]').click();await p.locator("#note").fill("synthetic template note");
   await p.locator("#templatePanel summary").click();await p.locator("#templateName").fill("Synthetic template");await p.locator("#templateName").press("Enter");assert.deepEqual(await snap(p),beforeTemplate);

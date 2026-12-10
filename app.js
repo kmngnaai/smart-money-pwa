@@ -12,12 +12,12 @@
   r.onsuccess=()=>{try{const current=MoneyTemplates.validate(r.result??[]);next=op?MoneyTemplates.apply(current,op):current;if(op)o.put(next,MoneyTemplates.key);}catch(e){err=e;t.abort();}};
  });}
  function selectedTemplate(){return templates.find(r=>r.id===$("templateSelect").value);}
- function templateButtons(){const selected=!!selectedTemplate();for(const id of ["templateLoad","templateUpdate","templateDelete"])$(id).disabled=templateBusy||!selected;$("templateAdd").disabled=templateBusy;}
- function renderTemplates(id=""){
+ function templateButtons(){const selected=!!selectedTemplate();for(const id of ["templateLoad","templateUpdate","templateDelete"])$(id).disabled=templateBusy||!selected;$("templateAdd").disabled=templateBusy;$("templateSelect").disabled=templateBusy;}
+ function renderTemplates(id="",preserveName=false){
   const select=$("templateSelect");select.replaceChildren(new Option("Chọn mẫu…",""),...templates.map(r=>new Option(r.name+" · "+r.type+" · "+fmt(r.amount),r.id)));select.value=id;
-  $("templateName").value=selectedTemplate()?.name||"";templateButtons();
+  if(!preserveName)$("templateName").value=selectedTemplate()?.name||"";templateButtons();
  }
- async function refreshTemplates(){if(templateBusy)return;templateBusy=true;templateButtons();try{const id=$("templateSelect").value;templates=await templateStore();renderTemplates(id);}catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}}
+ async function refreshTemplates(){if(templateBusy)return;templateBusy=true;templateButtons();try{const id=$("templateSelect").value;templates=await templateStore();renderTemplates(id,true);}catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}}
  async function mutateTemplate(kind){
   if(busy||templateBusy)return;const selected=selectedTemplate();if(kind!=="add"&&!selected)return;
   try{
