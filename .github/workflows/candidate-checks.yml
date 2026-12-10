@@ -1,7 +1,7 @@
 name: Smart Money candidate checks
 on:
   push:
-    branches: [v1.2-release-candidate, v1.2.1-candidate, v1.2.2-candidate]
+    branches: [v1.2-release-candidate, v1.2.1-candidate, v1.2.2-candidate, widget-r3-candidate]
   workflow_dispatch:
 permissions:
   contents: read
