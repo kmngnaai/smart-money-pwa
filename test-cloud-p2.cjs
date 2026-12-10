@@ -1,0 +1,33 @@
+"use strict";
+const make=require("./cloud-p1.js"),mount=require("./cloud-ui.js"),C=require("./core.js");
+async function testUI(make,mount,C){
+ const assert=(x,m)=>{if(!x)throw Error(m);};
+ const ids=["cloudLogin","cloudEmail","cloudPassword","cloudRemember","cloudConnect","cloudActions","cloudEnable","cloudCheck","cloudLogout","cloudStatus","cloudCount"];
+ const els=Object.fromEntries(ids.map(id=>[id,{value:"",checked:false,textContent:"",hidden:false,disabled:false,handlers:{},classList:{toggle(){}},addEventListener(n,f){this.handlers[n]=f;}}]));
+ const doc={hidden:false,getElementById:id=>els[id],addEventListener(){}},events={};
+ const host={addEventListener(n,f){events[n]=f;},setInterval(){},setTimeout(){}};
+ const saved=new Map(),storage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+ let calls=[],fail=false,now=0,refreshUser="owner",remote=null,meta=null,syncCalls=0,allowed=false;
+ const response=(status,data,tag=null)=>({status,json:async()=>data,headers:{get:()=>tag}});
+ const fetcher=async(url,opt)=>{calls.push({url,method:opt.method||"GET"});if(fail)throw Error("offline");if(url.includes("signInWithPassword"))return response(200,{localId:"owner",idToken:"token",refreshToken:"refresh",expiresIn:"3600"});if(url.includes("securetoken"))return response(200,{user_id:refreshUser,id_token:"token2",refresh_token:"refresh2",expires_in:"3600"});assert(url.includes("/users/owner/money-v1.json?auth="),"UID path");if(opt.method==="PUT"){assert(opt.headers["if-match"]==="etag","ETag");remote=JSON.parse(opt.body);return response(200,remote,"next");}return response(200,remote,"etag");};
+ const cloud=make({base:"https://demo.asia-southeast1.firebasedatabase.app",key:"demo",validate:C.validate,fetcher,clock:()=>now});
+ const store={ready:()=>true,snapshot:async()=>({state:C.initial(),meta})};
+ const sync=async({attach})=>{syncCalls++;if(attach)meta={uid:"owner",base:C.initial()};return {count:0,cloudCount:0,pending:false};};
+ mount({doc,cloud,store,sync,prepare:async()=>({mode:"upload"}),storage,host,confirmEnable:()=>allowed});
+ const submit=()=>els.cloudLogin.handlers.submit({preventDefault(){}}),check=()=>els.cloudCheck.handlers.click(),enable=()=>els.cloudEnable.handlers.click(),logout=()=>els.cloudLogout.handlers.click();
+ assert(!els.cloudConnect.disabled&&els.cloudActions.hidden,"initial");
+ els.cloudEmail.value="owner@example.test";els.cloudPassword.value="secret";fail=true;await submit();assert(!els.cloudLogin.hidden&&els.cloudPassword.value===""&&els.cloudActions.hidden,"login failure");
+ fail=false;els.cloudPassword.value="secret";els.cloudRemember.checked=true;await submit();assert(els.cloudLogin.hidden&&!els.cloudEnable.hidden&&syncCalls===0,"login no sync: "+els.cloudStatus.textContent);
+ assert(saved.size===1&&!JSON.stringify([...saved.values()]).includes("secret"),"remember refresh only");
+ await check();assert(syncCalls===0,"check before opt-in");
+ await enable();assert(syncCalls===0,"cancel enable");
+ allowed=true;await enable();assert(syncCalls===1&&els.cloudEnable.hidden&&host.MoneyCloudReady===true,"explicit enable and quick gate");
+ await events["money-local-change"]();assert(syncCalls===2,"local change sync");
+ logout();assert(saved.size===0&&!els.cloudLogin.hidden&&els.cloudActions.hidden&&host.MoneyCloudReady===false,"logout clears credential and quick gate");
+ assert(calls.filter(c=>c.url.includes("firebasedatabase.app")).every(c=>c.method==="GET"),"UI before opt-in read only");
+ await cloud.resume({uid:"owner",refresh:"refresh"});assert(cloud.credential().refresh==="refresh2","resume rotates token");
+ await cloud.write(C.initial(),"etag");assert(remote.format===1,"conditional write");
+ now=3600000;refreshUser="other";let blocked=false;try{await cloud.read();}catch{blocked=true;}assert(blocked&&!cloud.credential(),"refresh UID mismatch clears session");
+ return "PASS P3 UI/adapter: login failure, opt-in, cancel, local change, logout, refresh-only persistence, resume, conditional write, UID guard";
+}
+testUI(make,mount,C).then(console.log).catch(e=>{console.error(e);process.exitCode=1;});

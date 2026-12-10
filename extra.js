@@ -43,5 +43,6 @@ const MoneyExtra = (function extraFactory(C){
   return {income,expense,net:income-expense,count,today,groups,grain,buckets:[...buckets.values()].sort((a,b)=>a.key.localeCompare(b.key))};
  }
  function route(hash){return ({"#chi":"Chi","#thu":"Thu","#report":"report"})[String(hash).toLowerCase()]||null;}
- return {keypad,parseDay,preset,summarize,route};
+ function quickRoute(hash){return ({"#quick-chi":"Chi","#quick-thu":"Thu"})[String(hash).toLowerCase()]||null;}
+ return {keypad,parseDay,preset,summarize,route,quickRoute};
 })(MoneyCore);
