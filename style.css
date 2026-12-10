@@ -54,3 +54,7 @@
 .trend-row{padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
 .trend-line{display:grid;grid-template-columns:26px minmax(0,1fr) minmax(75px,auto);gap:6px;align-items:center;margin:4px 0}
 .trend-line span:last-child{text-align:right;overflow-wrap:anywhere}
+
+/* V1.2 P2: isolated read-only cloud settings. */
+#cloudPanel{border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0;background:var(--bg)}
+#cloudPanel h3{margin:0 0 8px}#cloudLogin{display:grid;gap:7px}#cloudLogin button{background:var(--accent);color:#fff;font-weight:650}#cloudStatus,#cloudCount{overflow-wrap:anywhere;margin:6px 0 10px}
