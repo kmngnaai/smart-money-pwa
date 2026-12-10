@@ -47,3 +47,26 @@ jobs:
           mkdir -p "$RUNNER_TEMP/smart-money-v111"
           git archive 27061530fbd1cb68002b9f2e47412fec8d6dc988 | tar -x -C "$RUNNER_TEMP/smart-money-v111"
           BASELINE_DIR="$RUNNER_TEMP/smart-money-v111" node test-upgrade.cjs
+  firebase-public-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Live RTDB public-denial and CORS preflight (no credentials, no writes)
+        shell: bash
+        run: |
+          set -euo pipefail
+          url='https://smart-money-327bf-default-rtdb.asia-southeast1.firebasedatabase.app/__smart_money_public_probe__.json'
+          origin='https://kmngnaai.github.io'
+          for method in GET PUT; do
+            if [ "$method" = GET ]; then headers='x-firebase-etag'; else headers='content-type,if-match'; fi
+            code=$(curl -sS --max-time 20 -o /dev/null -D "$RUNNER_TEMP/cors-$method.txt" -w '%{http_code}' -X OPTIONS "$url" -H "Origin: $origin" -H "Access-Control-Request-Method: $method" -H "Access-Control-Request-Headers: $headers")
+            echo "OPTIONS $method HTTP $code"
+            [[ "$code" = 200 || "$code" = 204 ]]
+            grep -iE '^access-control-allow-origin: (\*|https://kmngnaai.github.io)' "$RUNNER_TEMP/cors-$method.txt"
+            grep -i '^access-control-allow-methods:' "$RUNNER_TEMP/cors-$method.txt" | grep -iw "$method"
+            for h in ${headers//,/ }; do grep -i '^access-control-allow-headers:' "$RUNNER_TEMP/cors-$method.txt" | grep -iw "$h"; done
+          done
+          code=$(curl -sS --max-time 20 -o /dev/null -D "$RUNNER_TEMP/denied.txt" -w '%{http_code}' "$url" -H "Origin: $origin" -H 'X-Firebase-ETag: true')
+          echo "Unauthenticated GET HTTP $code"
+          [[ "$code" = 401 || "$code" = 403 ]]
+          echo "PASS live RTDB preflight and unauthenticated denial; authenticated ETag still requires owner login"
