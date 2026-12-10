@@ -12,3 +12,5 @@ Next gates before runtime release:
 - Cloud metadata owner/ETag/merge, independent status; handle partial ledger/metadata arrival, concurrent edits and deletes; no changes to Firebase rules without approval. Authenticated production permission and real iPhone remain separate acceptance gates.
 - Confirmed classification suggestions only, no automatic save or silent category changes.
 - No V1.5 work until user asks after V1.4.
+
+P1a candidate: catalog management UI + separate IndexedDB key, whole-catalog optimistic compare in readwrite transaction. No assignment yet; do not merge until P1b/P2 local integration is usable. Browser test checks stable ID, archive/reorder/reload and stale tab rejection. P0 UI remains production baseline.

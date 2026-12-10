@@ -7,5 +7,5 @@ assert.ok(amount.includes('type="text"')&&amount.includes('inputmode="text"')&&!
 assert.ok(!/nativeInput|data-key/.test(app));
 for(const [input,want] of [["1k",1000],["25k",25000],["1m",1000000],["1.5m",1500000],["1,5m",1500000],["1K",1000],["25000",25000],["25.000",25000],["0",null],["abc",null],["-1k",null]])assert.equal(C.money(input),want);
 assert.ok(app.includes('indexedDB.open("smart-money-pwa-v1",1)'));
-assert.ok(app.includes("V1.4.0-p0-ui")&&read("sw.js").includes("smart-money-pwa-static-1.4.0-p0-ui"));
+assert.ok(app.includes("V1.4.0-p1a")&&read("sw.js").includes("smart-money-pwa-static-1.4.0-p1a"));
 console.log("PASS native amount input, k/m parsing, invalid input, DB identity, cache version");

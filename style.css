@@ -65,3 +65,6 @@
 
 /* V1.4: native text entry supports k/m; no fixed keypad or forced empty height. */
 #entry{min-height:0}.entry-actions{margin-top:0}
+
+/* Category management candidate; no inline styles under CSP. */
+#categoryPanel{border:1px solid var(--line);border-radius:12px;padding:10px;margin:10px 0}#categoryPanel summary{cursor:pointer;font-weight:650}.category-form{display:grid;gap:6px;margin:10px 0}.category-form select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;padding:8px}.category-record{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.category-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.category-record strong{border-left:4px solid var(--category-color);padding-left:7px}.category-color-0{--category-color:#2563eb}.category-color-1{--category-color:#f59e0b}.category-color-2{--category-color:#8b5cf6}.category-color-3{--category-color:#e85d75}.category-color-4{--category-color:#0891b2}.category-color-5{--category-color:#22a06b}.category-color-6{--category-color:#ea7835}.category-color-7{--category-color:#64748b}
