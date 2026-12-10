@@ -4,3 +4,20 @@ for(const [keys,want] of [[["2","5","K"],"25000"],[["1",".","5","M"],"1500000"],
 const now=new Date(2026,11,9,12);assert.deepEqual(X.preset("week",now),{from:"2026-12-07",to:"2026-12-13"});assert.deepEqual(X.preset("month",new Date(2024,1,8)),{from:"2024-02-01",to:"2024-02-29"});assert.deepEqual(X.preset("year",now),{from:"2026-01-01",to:"2026-12-31"});assert.equal(X.parseDay("2026-02-29"),null);
 const row=(d,t,a,c="Ăn uống")=>({date:d.toISOString(),type:t,amount:a,category:c});const rows=[row(new Date(2026,11,6,23,59),"Chi",900),row(new Date(2026,11,7,0,0),"Thu",100000,"Lương"),row(new Date(2026,11,9),"Chi",25000),row(new Date(2026,11,13,23,59,59),"Chi",5000,"Cà phê"),row(new Date(2026,11,14,0,0),"Chi",900)];
 const t=X.summarize(rows,"2026-12-07","2026-12-13",now);assert.equal(t.income,100000);assert.equal(t.expense,30000);assert.equal(t.net,70000);assert.equal(t.count,3);assert.equal(t.groups["Cà phê"],5000);assert.equal(t.buckets.reduce((s,x)=>s+x.expense,0),t.expense);assert.equal(X.summarize(rows,"2026-12-09","2026-12-09",now).expense,25000);assert.equal(X.summarize(rows,"2025-01-01","2025-12-31").count,0);assert.throws(()=>X.summarize(rows,"2026-12-13","2026-12-07"));assert.throws(()=>X.summarize(rows,"2026-02-30","2026-03-01"));assert.equal(X.route("#chi"),"Chi");assert.equal(X.route("#thu"),"Thu");assert.equal(X.route("#report"),"report");assert.equal(X.route("#unknown"),null);console.log("PASS extra");
+
+// Date-only backfill uses local calendar days, including year/leap boundaries.
+const dnow=new Date(2027,0,1,0,15,23,456),old=new Date(2026,11,31,9,19,37,123).toISOString();
+assert.equal(X.entryDate("today","",null,dnow),dnow.toISOString());
+assert.equal(X.day(new Date(X.entryDate("yesterday","",null,dnow))),"2026-12-31");
+assert.equal(new Date(X.entryDate("yesterday","",null,dnow)).getHours(),12);
+assert.equal(X.entryDate("custom","2026-12-31",old,dnow),old);
+assert.equal(X.entryDate("yesterday","",old,dnow),old);
+assert.equal(X.day(new Date(X.entryDate("custom","2024-02-29",old,dnow))),"2024-02-29");
+assert.throws(()=>X.entryDate("custom","2026-02-29",null,dnow));
+assert.throws(()=>X.entryDate("custom","2027-01-02",null,dnow));
+assert.throws(()=>X.entryDate("custom","",null,dnow));
+assert.throws(()=>X.entryDate("unknown","2026-12-31",null,dnow));
+const backfill={date:X.entryDate("yesterday","",null,dnow),type:"Chi",amount:2000,category:"Ăn uống"};
+assert.equal(X.summarize([backfill],"2026-12-01","2026-12-31",dnow).expense,2000);
+assert.equal(X.summarize([backfill],"2027-01-01","2027-01-31",dnow).expense,0);
+console.log("PASS entry date local today/yesterday, leap/year, original timestamp, invalid/future, report allocation");

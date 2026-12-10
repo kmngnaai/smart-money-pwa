@@ -29,3 +29,7 @@ V1.1.1: compact dd/mm/yyyy date controls with native date inputs retained, isola
 - Quick links open Chi/Thu immediately, with a draft-only form until successful Cloud verification. Both button and submit handler enforce the gate. Normal entry remains local-first/offline.
 - Login/link/error recovery is optional navigation via Mở cài đặt Cloud; return via Nhập liệu. Sync never resets draft or steals navigation. Draft remains in memory while the page stays open, not across reloads.
 - Widget R2, 15-minute refresh, sync engine and data schema unchanged.
+
+## V1.3.0-p1 — Smart Entry date selection (candidate)
+- Today uses actual save time. Yesterday/custom past date uses local noon because time is not supplied. Editing an unchanged calendar day preserves the original timestamp exactly. Future dates rejected for new/changed dates. New entry and quick routes default to today; changing Thu/Chi on a new draft preserves selected date.
+- Schema 1, IndexedDB identity, Cloud sync and Widget unchanged. Update without clearing storage. Roadmap: https://github.com/kmngnaai/smart-money-pwa/issues/6. Templates and categories are separate patches.
