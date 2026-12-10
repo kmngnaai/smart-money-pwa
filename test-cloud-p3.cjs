@@ -6,11 +6,11 @@ async function testSync(make,C){
  const state=(...rows)=>({...C.initial(),rows}),clone=x=>JSON.parse(JSON.stringify(x));
  let remote=null,etag=0,fail=false,race=false,writes=0,afterWrite=null;
  const cloud={async read(){if(fail)throw Error("offline");return {state:clone(remote),etag:String(etag)};},async write(s,tag){if(race||tag!==String(etag))throw Error("ETag");remote=clone(s);etag++;writes++;if(afterWrite){const f=afterWrite;afterWrite=null;f();}}};
- function device(s){return {state:s,meta:null,async snapshot(){return clone({state:this.state,meta:this.meta});},async commit(snap,meta,merge){assert(JSON.stringify(this.meta)===JSON.stringify(snap.meta),"meta CAS");const next=merge(snap.state,this.state,meta.base);this.state=next;this.meta=clone(meta);return clone(next);}};}
- const a=device(state(row("a",100))),b=device(state()),uid="owner",run=(store,attach=false)=>S.sync({store,cloud,uid,attach});
+ function device(s){return {state:s,meta:null,firstBackup:null,async backup(snap,uid){assert(eq(snap.state,this.state),"backup CAS");if(!this.firstBackup)this.firstBackup=clone({uid,state:snap.state});},async snapshot(){return clone({state:this.state,meta:this.meta});},async commit(snap,meta,merge){assert(JSON.stringify(this.meta)===JSON.stringify(snap.meta),"meta CAS");const next=merge(snap.state,this.state,meta.base);this.state=next;this.meta=clone(meta);return clone(next);}};}
+ const a=device(state(row("a",100))),b=device(state()),uid="owner",run=async(store,attach=false)=>S.sync({store,cloud,uid,attach,plan:attach?await S.prepare({store,cloud,uid}):null});
  await reject(()=>run(a),"Chưa bật");assert(writes===0,"no opt-in write");
- await run(a,true);assert(eq(remote,a.state)&&a.meta.uid===uid,"initial upload");
- await run(b,true);assert(eq(a.state,b.state),"second device download");
+ const plan=await S.prepare({store:a,cloud,uid});assert(plan.mode==="upload"&&plan.resultTotals.expense===100&&writes===0,"preview no writes");await reject(()=>S.sync({store:a,cloud,uid,attach:true}),"chưa xác nhận");a.state=state(row("a",101));await reject(()=>S.sync({store:a,cloud,uid,attach:true,plan}),"thay đổi");a.state=state(row("a",100));await run(a,true);assert(eq(remote,a.state)&&a.meta.uid===uid&&eq(a.firstBackup.state,a.state),"initial upload and backup");
+ await run(b,true);assert(eq(a.state,b.state)&&b.firstBackup.state.rows.length===0,"second device download and empty backup");
  const n=writes;await run(a);assert(writes===n,"no change no write");
  a.state=state(row("a",100),row("x",200));b.state=state(row("a",100),row("y",300));
  await run(a);await run(b);await run(a);assert(eq(a.state,b.state)&&remote.rows.length===3,"offline independent adds");

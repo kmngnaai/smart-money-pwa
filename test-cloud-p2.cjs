@@ -13,7 +13,7 @@ async function testUI(make,mount,C){
  const cloud=make({base:"https://demo.asia-southeast1.firebasedatabase.app",key:"demo",validate:C.validate,fetcher,clock:()=>now});
  const store={ready:()=>true,snapshot:async()=>({state:C.initial(),meta})};
  const sync=async({attach})=>{syncCalls++;if(attach)meta={uid:"owner",base:C.initial()};return {count:0,cloudCount:0,pending:false};};
- mount({doc,cloud,store,sync,storage,host,confirmEnable:()=>allowed});
+ mount({doc,cloud,store,sync,prepare:async()=>({mode:"upload"}),storage,host,confirmEnable:()=>allowed});
  const submit=()=>els.cloudLogin.handlers.submit({preventDefault(){}}),check=()=>els.cloudCheck.handlers.click(),enable=()=>els.cloudEnable.handlers.click(),logout=()=>els.cloudLogout.handlers.click();
  assert(!els.cloudConnect.disabled&&els.cloudActions.hidden,"initial");
  els.cloudEmail.value="owner@example.test";els.cloudPassword.value="secret";fail=true;await submit();assert(!els.cloudLogin.hidden&&els.cloudPassword.value===""&&els.cloudActions.hidden,"login failure");
