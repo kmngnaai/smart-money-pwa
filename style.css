@@ -20,11 +20,6 @@
 #preview{font-size:26px;margin:0 0 4px}
 .amount-input-row{display:flex;align-items:center;gap:6px}
 .amount-input-row input{flex:1;min-width:0}
-#nativeInput{flex:0 0 44px;font-size:20px}
-.keypad{display:grid;gap:5px;margin-top:6px}
-.keypad{grid-template-columns:repeat(4,minmax(0,1fr))}
-.keypad button{font-size:21px;font-weight:650;min-height:44px;padding:4px;background:var(--bg)}
-.keypad .key-special{background:var(--select);color:var(--accent)}
 #save{margin-top:7px}
 .periods{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .periods button{font-size:12px;padding:4px 1px}
@@ -59,7 +54,6 @@
 #cloudPanel{border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0;background:var(--bg)}
 #cloudPanel h3{margin:0 0 8px}#cloudLogin{display:grid;gap:7px}#cloudLogin button{background:var(--accent);color:#fff;font-weight:650}#cloudStatus,#cloudCount{overflow-wrap:anywhere;margin:6px 0 10px}
 
-.keypad-setting{display:grid;gap:6px;margin:10px 0}.keypad-setting select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px;max-width:100%}
 
 .remember-cloud{display:flex;align-items:center;gap:8px}.remember-cloud input{width:20px;min-height:20px;flex:0 0 20px}
 
@@ -68,3 +62,6 @@
 
 /* V1.3 P2: collapsed templates preserve compact one-handed entry. */
 #templatePanel{margin-top:7px;border:1px solid var(--line);border-radius:10px;padding:0 9px}#templatePanel summary{cursor:pointer;font-size:13px;font-weight:600;min-height:36px;line-height:36px;color:var(--accent)}.template-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:4px 0}.template-controls select{font:inherit;font-size:14px;min-width:0;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:5px}.template-controls button{font-size:13px}.template-controls input{font-size:16px}#templatePanel .hint{padding-bottom:8px}
+
+/* V1.4: native text entry supports k/m; no fixed keypad or forced empty height. */
+#entry{min-height:0}.entry-actions{margin-top:0}

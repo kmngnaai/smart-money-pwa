@@ -43,3 +43,6 @@ V1.1.1: compact dd/mm/yyyy date controls with native date inputs retained, isola
 
 ## V1.3.0-p2b2 — Template Cloud (candidate)
 - Link the existing ledger first, then in Dữ liệu choose Bật đồng bộ mẫu Cloud on each device. Explicit confirmation and local first backup. Independent owner-scoped entry-templates-v1 endpoint with ETag and readback; no change to money-v1, widget, or Firebase rules. Same ID updates/deletes merge against last verified base; conflicting IDs/names stop without overwriting. Offline edits remain local; retry after reconnect. Export template JSON and first backup separately. Actual authenticated production permission and iPhone remain to be verified; HTTP denial is isolated from ledger sync.
+
+## V1.4 native amount input (candidate)
+- Fixed keypad and handedness settings removed at user request. Tap the editable amount field for the system keyboard; enter 1k, 1m, 1.5m, or full digits. Existing parser, ledger, quick-entry gate and templates unchanged. Old keypad preference remains untouched for rollback. No category UI released by this patch.

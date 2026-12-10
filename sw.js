@@ -1,6 +1,6 @@
 "use strict";
-const CACHE="smart-money-pwa-static-1.3.0-p2b2";
-const ASSETS=["./","./index.html","./core.js","./extra.js","./templates.js","./report-ui.js","./app.js","./cloud-p1.js","./cloud-sync.js","./templates-sync.js","./templates-cloud-ui.js","./cloud-ui.js","./keypad-side.js","./style.css","./manifest.webmanifest","./icon-192.png","./icon-512.png"];
+const CACHE="smart-money-pwa-static-1.4.0-p0-ui";
+const ASSETS=["./","./index.html","./core.js","./extra.js","./templates.js","./report-ui.js","./app.js","./cloud-p1.js","./cloud-sync.js","./templates-sync.js","./templates-cloud-ui.js","./cloud-ui.js","./style.css","./manifest.webmanifest","./icon-192.png","./icon-512.png"];
 self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS.map(u=>new Request(u,{cache:"reload"}))))));
 self.addEventListener("activate",e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith("smart-money-pwa-static-")&&k!==CACHE)await caches.delete(k);await self.clients.claim();})()));
 self.addEventListener("fetch",e=>{const u=new URL(e.request.url);if(e.request.method!=="GET"||u.origin!==self.location.origin||!u.pathname.startsWith(new URL("./",self.location.href).pathname))return;
