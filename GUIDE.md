@@ -33,3 +33,7 @@ V1.1.1: compact dd/mm/yyyy date controls with native date inputs retained, isola
 ## V1.3.0-p1 — Smart Entry date selection (candidate)
 - Today uses actual save time. Yesterday/custom past date uses local noon because time is not supplied. Editing an unchanged calendar day preserves the original timestamp exactly. Future dates rejected for new/changed dates. New entry and quick routes default to today; changing Thu/Chi on a new draft preserves selected date.
 - Schema 1, IndexedDB identity, Cloud sync and Widget unchanged. Update without clearing storage. Roadmap: https://github.com/kmngnaai/smart-money-pwa/issues/6. Templates and categories are separate patches.
+
+## V1.3.0-p2 — Reusable transaction templates (candidate)
+- Open Mẫu giao dịch thường dùng in entry. Fill type, category, payment, amount and note; enter a name and save template. Select a template and use it to fill a new draft; date is not stored in templates. Save transaction separately. Update replaces selected template with current draft; delete never deletes ledger rows.
+- Templates use a separate IndexedDB key entry-templates-v1, max 50 unique names. Device/browser local only, not included in current ledger JSON backup or Cloud. Future metadata sync/backup is a separate compatibility task. No schema-1 changes, no new network requests. Offline supported.

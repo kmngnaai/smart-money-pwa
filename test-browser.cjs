@@ -79,6 +79,16 @@ async function main(){
   await p.locator("#entryDateMode").selectOption("custom");await p.locator("#entryDate").fill("");await p.locator('[data-key="1"]').click();assert.equal(await p.locator("#save").isDisabled(),true);const beforeInvalid=await snap(p);await p.evaluate(()=>document.getElementById("entryForm").dispatchEvent(new Event("submit",{cancelable:true})));assert.deepEqual(await snap(p),beforeInvalid);
   await p.locator("#entryDateMode").selectOption("today");await p.locator('[data-key="C"]').click();
   console.log("PASS date backfill, type switch, linked sync, edit preserve timestamp/change date, invalid synthetic submit");
+  const beforeTemplate=await snap(p),beforeWrites=writes;
+  await p.locator('[data-key="4"]').click();await p.locator('[data-key="K"]').click();await p.locator("#note").fill("synthetic template note");
+  await p.locator("#templatePanel summary").click();await p.locator("#templateName").fill("Synthetic template");await p.locator("#templateName").press("Enter");assert.deepEqual(await snap(p),beforeTemplate);
+  await p.locator("#templateAdd").click();await p.waitForFunction(()=>document.getElementById("templateSelect").value!=="");const tid=await p.locator("#templateSelect").inputValue();assert.deepEqual(await snap(p),beforeTemplate);assert.equal(writes,beforeWrites);
+  await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());await status(p);await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption(tid);await p.locator("#entryDateMode").selectOption("yesterday");await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"4000");assert.equal(await p.locator("#note").inputValue(),"synthetic template note");assert.equal(await p.locator("#entryDateMode").inputValue(),"yesterday");assert.deepEqual((await snap(p)).state,beforeTemplate.state);
+  await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption(tid);await p.locator("#templateName").fill("Renamed synthetic");await p.locator("#templateUpdate").click();await p.waitForFunction(()=>document.getElementById("templateSelect").selectedOptions[0]?.textContent.includes("Renamed synthetic"));
+  await p.locator("#templateLoad").click();await p.locator("#save").click();await waitRows(p,4);await status(p);assert.equal(JSON.parse(remote.json).rows.filter(r=>r.note==="synthetic template note"&&r.amount===4000).length,1);
+  await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption(tid);await p.locator("#templateDelete").click();await p.waitForFunction(()=>document.getElementById("templateSelect").options.length===1);assert.equal((await snap(p)).state.rows.length,4);
+  await tab(q,"entry");await q.locator("#templatePanel summary").click();assert.equal(await q.locator("#templateSelect").locator("option").count(),1);
+  console.log("PASS template save/load/reload/rename/delete, explicit ledger save, local-only storage, no implicit Cloud write");
   console.log("PASS browser IndexedDB, keypad settings, first backup, opt-in migration, cross-context, quick route, offline retry, delete");
  }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
 }

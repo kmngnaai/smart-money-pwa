@@ -5,6 +5,40 @@
  const req=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
  function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open("smart-money-pwa-v1",1);r.onupgradeneeded=()=>{r.result.createObjectStore("app");};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("Hãy đóng các cửa sổ Thu Chi khác."));});}
  async function read(){const t=db.transaction("app");return C.validate((await req(t.objectStore("app").get("state")))??C.initial());}
+ let templates=[],templateBusy=false;
+ function templateStore(op){return new Promise((resolve,reject)=>{
+  const t=db.transaction("app",op?"readwrite":"readonly"),o=t.objectStore("app"),r=o.get(MoneyTemplates.key);let next,err;
+  t.oncomplete=()=>resolve(next);t.onabort=()=>reject(err||t.error||Error("Không đọc/lưu được mẫu."));t.onerror=()=>{};
+  r.onsuccess=()=>{try{const current=MoneyTemplates.validate(r.result??[]);next=op?MoneyTemplates.apply(current,op):current;if(op)o.put(next,MoneyTemplates.key);}catch(e){err=e;t.abort();}};
+ });}
+ function selectedTemplate(){return templates.find(r=>r.id===$("templateSelect").value);}
+ function templateButtons(){const selected=!!selectedTemplate();for(const id of ["templateLoad","templateUpdate","templateDelete"])$(id).disabled=templateBusy||!selected;$("templateAdd").disabled=templateBusy;}
+ function renderTemplates(id=""){
+  const select=$("templateSelect");select.replaceChildren(new Option("Chọn mẫu…",""),...templates.map(r=>new Option(r.name+" · "+r.type+" · "+fmt(r.amount),r.id)));select.value=id;
+  $("templateName").value=selectedTemplate()?.name||"";templateButtons();
+ }
+ async function refreshTemplates(){if(templateBusy)return;templateBusy=true;templateButtons();try{const id=$("templateSelect").value;templates=await templateStore();renderTemplates(id);}catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}}
+ async function mutateTemplate(kind){
+  if(busy||templateBusy)return;const selected=selectedTemplate();if(kind!=="add"&&!selected)return;
+  try{
+   let op;
+   if(kind==="delete"){if(!confirm("Xóa mẫu "+selected.name+"? Không xóa giao dịch."))return;op={kind,expected:selected};}
+   else{
+    const amount=C.money($("amount").value),name=$("templateName").value.trim();
+    if(!name||!amount)throw Error("Nhập tên mẫu và số tiền hợp lệ trước khi lưu mẫu.");
+    const row={id:kind==="add"?crypto.randomUUID():selected.id,name,type,amount,category,payment,note:$("note").value.trim()};
+    if(kind==="update"&&!confirm("Cập nhật mẫu "+selected.name+" bằng nội dung đang nhập?"))return;
+    op={kind,row,expected:selected};
+   }
+   templateBusy=true;templateButtons();templates=await templateStore(op);renderTemplates(op.row?.id||"");toast(kind==="delete"?"Đã xóa mẫu":"Đã lưu mẫu (chưa ghi giao dịch)");
+  }catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}
+ }
+ function loadTemplate(){
+  if(busy||templateBusy)return;const r=selectedTemplate();if(!r)return;
+  if((edit||$("amount").value||$("note").value)&&!confirm("Thay nội dung đang nhập bằng mẫu "+r.name+"?"))return;
+  const mode=edit?"today":$("entryDateMode").value,d=$("entryDate").value;
+  reset(r.type);setEntryDate(mode,d);category=r.category;payment=r.payment;$("amount").value=String(r.amount);$("note").value=r.note;renderChoices();preview();$("templatePanel").open=false;
+ }
  function change(op){return new Promise((resolve,reject)=>{const t=db.transaction("app","readwrite"),o=t.objectStore("app"),r=o.get("state");let next,err;t.oncomplete=()=>resolve(next);t.onabort=()=>reject(err||t.error||Error("Không lưu được."));t.onerror=()=>{};r.onsuccess=()=>{try{const current=C.validate(r.result??C.initial());if(op.expected&&JSON.stringify(current.rows.find(x=>x.id===op.expected.id))!==JSON.stringify(op.expected))throw Error("Giao dịch đã thay đổi; mở lại lịch sử trước khi sửa hoặc xóa.");next=C.apply(current,op);o.put(next,"state");}catch(e){err=e;t.abort();}};});}
  function toast(s,error=false){clearTimeout(noticeTimer);$("toast").textContent=s;$("toast").classList.toggle("error",error);$("toast").hidden=false;if(!error)noticeTimer=setTimeout(()=>$("toast").hidden=true,2200);}
  function reportError(e){toast(e?.message||"Có lỗi xảy ra.",true);}
@@ -32,8 +66,13 @@
  window.MoneySyncStore={snapshot:syncSnapshot,commit:syncCommit,backup:syncBackup,ready:()=>ready};
  function exportFile(name,text,mime){const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
  async function start(){
-  try{db=await openDB();state=await read();ready=true;$("status").textContent="Lưu trên thiết bị · V1.3.0-p1";MoneyReport.setPeriod("month");reset();tab("entry");
+  try{db=await openDB();state=await read();ready=true;$("status").textContent="Lưu trên thiết bị · V1.3.0-p2";MoneyReport.setPeriod("month");reset();tab("entry");
    $("entryForm").addEventListener("submit",async e=>{e.preventDefault();if(busy||pendingQuick)return;const amount=C.money($("amount").value);if(!amount){toast("Số tiền không hợp lệ.",true);return;}let timestamp;try{timestamp=entryTimestamp();}catch(e){reportError(e);return;}const r={id:edit?.id||crypto.randomUUID(),type,amount,category,payment,note:$("note").value.trim(),date:timestamp};if(await operate({kind:"save",row:r,edit:!!edit,expected:edit},"Đã lưu "+fmt(amount)))reset();});
+   $("templatePanel").addEventListener("toggle",()=>{if($("templatePanel").open)refreshTemplates();});
+   $("templateSelect").addEventListener("change",()=>{$("templateName").value=selectedTemplate()?.name||"";templateButtons();});
+   $("templateName").addEventListener("keydown",e=>{if(e.key==="Enter")e.preventDefault();});
+   $("templateLoad").addEventListener("click",loadTemplate);
+   for(const [id,kind] of [["templateAdd","add"],["templateUpdate","update"],["templateDelete","delete"]])$(id).addEventListener("click",()=>mutateTemplate(kind));
    $("amount").addEventListener("input",preview);
    $("entryDateMode").addEventListener("change",()=>{setEntryDate($("entryDateMode").value,$("entryDate").value);preview();});
    $("entryDate").addEventListener("input",preview);$("entryDate").addEventListener("change",preview);

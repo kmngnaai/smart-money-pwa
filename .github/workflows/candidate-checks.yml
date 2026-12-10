@@ -1,7 +1,7 @@
 name: Smart Money candidate checks
 on:
   push:
-    branches: [v1.2-release-candidate, v1.2.1-candidate, v1.2.2-candidate, widget-r3-candidate, v1.3-p1-candidate]
+    branches: [v1.2-release-candidate, v1.2.1-candidate, v1.2.2-candidate, widget-r3-candidate, v1.3-p1-candidate, v1.3-p2-candidate]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
           node-version: '22'
       - name: Syntax and unit regression
         run: |
-          for f in core.js extra.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
+          for f in core.js extra.js templates.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
           node --input-type=module --check < widget/SmartMoneyWidgetR3.js
           for f in test-*.cjs widget/test-*.cjs; do if [ "$f" != test-browser.cjs ] && [ "$f" != test-upgrade.cjs ]; then node "$f" || exit 1; fi; done
   browser:
@@ -71,13 +71,21 @@ jobs:
           BROWSER: ${{ matrix.engine }}
         run: BASELINE_VERSION=1.2.1 BASELINE_DIR="$RUNNER_TEMP/smart-money-v121" node test-upgrade.cjs
       - name: Upgrade from exact V1.2.2 and verify offline
-        if: github.ref_name == 'v1.3-p1-candidate'
+        if: startsWith(github.ref_name, 'v1.3-')
         env:
           BROWSER: ${{ matrix.engine }}
         run: |
           mkdir -p "$RUNNER_TEMP/smart-money-v122"
           git archive 7dc2dfa4eac1fc75674c3d0fd357adbaf0deb52c | tar -x -C "$RUNNER_TEMP/smart-money-v122"
           BASELINE_VERSION=1.2.2 BASELINE_DIR="$RUNNER_TEMP/smart-money-v122" node test-upgrade.cjs
+      - name: Upgrade from exact V1.3 P1 and verify offline
+        if: github.ref_name == 'v1.3-p2-candidate'
+        env:
+          BROWSER: ${{ matrix.engine }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/smart-money-v13p1"
+          git archive 2949ee5aed783af62902d7b94d78f95c8336e7a0 | tar -x -C "$RUNNER_TEMP/smart-money-v13p1"
+          BASELINE_VERSION=1.3.0-p1 BASELINE_DIR="$RUNNER_TEMP/smart-money-v13p1" node test-upgrade.cjs
   firebase-public-probe:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
