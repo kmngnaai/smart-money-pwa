@@ -101,7 +101,9 @@ function makeMoneyCloud({base,key,uid,validate,fetcher=fetch,clock=Date.now}) {
   function decodeTemplates(data){
     if(data===null)return null;
     if(!data||data.format!==1||typeof data.json!=="string")throw Error("Unknown template Cloud format");
-    return JSON.parse(data.json);
+    const rows=JSON.parse(data.json);
+    if(!Array.isArray(rows))throw Error("Invalid template Cloud payload");
+    return rows;
   }
   async function readTemplates(owner){
     const r=await templateRequest(owner,{headers:{"X-Firebase-ETag":"true"}});
