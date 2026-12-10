@@ -24,3 +24,8 @@ V1.1.1: compact dd/mm/yyyy date controls with native date inputs retained, isola
 - Quick entry waits for verified Cloud sync, including restored login. A failed check leaves the actual Cloud error in Settings; retry or navigate away to cancel.
 - Header shows current Cloud status. Last successful sync time is from the current page session, not a promise of continuous connectivity.
 - No changes to the ledger schema, merge algorithm, credentials format, Firebase rules or widget. Close all Smart Money tabs/PWA windows and reopen to activate the new cache. Never clear site data to update.
+
+## V1.2.2 — Direct quick entry
+- Quick links open Chi/Thu immediately, with a draft-only form until successful Cloud verification. Both button and submit handler enforce the gate. Normal entry remains local-first/offline.
+- Login/link/error recovery is optional navigation via Mở cài đặt Cloud; return via Nhập liệu. Sync never resets draft or steals navigation. Draft remains in memory while the page stays open, not across reloads.
+- Widget R2, 15-minute refresh, sync engine and data schema unchanged.
