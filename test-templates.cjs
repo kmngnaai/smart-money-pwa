@@ -1,0 +1,17 @@
+"use strict";
+const assert=require("node:assert/strict"),T=require("./templates.js"),C=require("./core.js");
+const a={id:"a",name:"Cà phê",type:"Chi",amount:25000,category:"Cà phê",payment:"Tiền mặt",note:"morning"};
+const b={...a,id:"b",name:"Ăn sáng",category:"Ăn uống"};
+assert.deepEqual(T.apply([],{kind:"add",row:a}),[a]);
+assert.throws(()=>T.apply([a],{kind:"add",row:{...b,name:"CÀ PHÊ"}}));
+assert.throws(()=>T.apply([a],{kind:"add",row:{...b,amount:0}}));
+assert.throws(()=>T.apply([a],{kind:"add",row:{...b,category:"unknown"}}));
+assert.throws(()=>T.apply([a],{kind:"update",expected:{...a,note:"stale"},row:a}));
+assert.throws(()=>T.apply([a],{kind:"update",expected:a,row:b}));
+const edited={...a,name:"New name",amount:30000};
+assert.deepEqual(T.apply([a,b],{kind:"update",expected:a,row:edited}),[edited,b]);
+assert.deepEqual(T.apply([a,b],{kind:"delete",expected:a}),[b]);
+assert.throws(()=>T.validate(Array.from({length:51},(_,i)=>({...a,id:String(i),name:String(i)}))));
+assert.deepEqual(T.validate([{...a,date:"ignored",extra:"ignored"}]),[a]);
+assert.deepEqual(C.initial().rows,[]);
+console.log("PASS template validation, CRUD, stale conflict, duplicate, limit, schema isolation");
