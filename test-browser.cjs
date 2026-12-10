@@ -30,34 +30,39 @@ async function main(){
  const tab=(p,t)=>p.locator('[data-tab="'+t+'"]').click();
  async function login(p,remember=false){await tab(p,"settings");await p.locator("#cloudEmail").fill("test@example.test");await p.locator("#cloudPassword").fill("test-password");if(remember)await p.locator("#cloudRemember").check();await p.locator("#cloudConnect").click();await p.locator("#cloudEnable").waitFor({state:"visible"});}
  async function add(p,keys){await tab(p,"entry");for(const k of keys)await p.locator('[data-key="'+k+'"]').click();await p.locator("#save").click();}
- async function coldQuick(d,baseline=false){
+ async function coldQuick(d,baseline=0){
   const p=d.page;const release=d.holdRefresh();
   try{await p.goto("about:blank");await p.goto(origin+"/#quick-thu");await p.waitForFunction(()=>document.getElementById("cloudStatus").textContent.includes("khôi phục"));
-   assert.equal(await p.locator('[data-page="settings"]').isVisible(),true);
-   if(baseline)assert.equal(await p.locator("#toast.error").isVisible(),true);
-   else{assert.equal(await p.locator("#toast").isVisible(),false);assert.match(await p.locator("#quickStatus").textContent(),/Đang kiểm tra/);}
+   if(baseline){assert.equal(await p.locator('[data-page="settings"]').isVisible(),true);if(baseline===1)assert.equal(await p.locator("#toast.error").isVisible(),true);else console.log("REPRODUCED V1.2.1: quick route shows Settings during session restore");}
+   else{
+    assert.equal(await p.locator('[data-page="entry"]').isVisible(),true);assert.equal(await p.locator('[data-type="Thu"]').getAttribute("aria-pressed"),"true");assert.equal(await p.locator("#toast").isVisible(),false);
+    await p.locator('[data-key="7"]').click();await p.locator('[data-key="K"]').click();await p.locator("#note").fill("draft during restore");assert.equal(await p.locator("#save").isDisabled(),true);
+    const before=await snap(p);await p.evaluate(()=>document.getElementById("entryForm").dispatchEvent(new Event("submit",{cancelable:true})));assert.deepEqual(await snap(p),before);
+   }
   }finally{release();}
   await p.locator('[data-page="entry"]').waitFor({state:"visible"});assert.equal(await p.locator('[data-type="Thu"]').getAttribute("aria-pressed"),"true");
-  if(baseline){assert.equal(await p.locator("#toast.error").isVisible(),true);console.log("REPRODUCED V1.2: false login toast survives successful cold quick route");}
-  else{assert.equal(await p.locator("#toast").isVisible(),false);assert.equal(await p.locator("#quickStatus").isVisible(),false);console.log("PASS cold quick route waits for session, opens Thu, no false toast");}
+  if(baseline===1){assert.equal(await p.locator("#toast.error").isVisible(),true);console.log("REPRODUCED V1.2: false login toast survives successful cold quick route");}
+  if(!baseline){await p.waitForFunction(()=>!document.getElementById("save").disabled);assert.equal(await p.locator("#amount").inputValue(),"7000");assert.equal(await p.locator("#note").inputValue(),"draft during restore");assert.equal(await p.locator("#toast").isVisible(),false);assert.equal(await p.locator("#quickStatus").isVisible(),false);await p.locator('[data-key="C"]').click();await p.locator("#note").fill("");console.log("PASS cold quick route direct entry, guarded save, preserved draft, no false toast");}
  }
  try{
-  if(process.env.QUICK_REPRO==="1"){const d=await device();await add(d.page,["1","K"]);await waitRows(d.page,1);await login(d.page,true);await d.page.locator("#cloudEnable").click();await status(d.page);await coldQuick(d,true);return;}
+  if(process.env.QUICK_REPRO){const d=await device();await add(d.page,["1","K"]);await waitRows(d.page,1);await login(d.page,true);await d.page.locator("#cloudEnable").click();await status(d.page);await coldQuick(d,Number(process.env.QUICK_REPRO));return;}
   const a=await device(),p=a.page;await tab(p,"settings");assert.equal(await p.locator("#keypadSide").inputValue(),"left");await p.locator("#keypadSide").selectOption("right");await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());await tab(p,"settings");assert.equal(await p.locator("#keypadSide").inputValue(),"right");await tab(p,"entry");assert.equal(await p.locator("#keypad button").first().getAttribute("data-key"),"1");assert.equal(await p.locator("#keypadSide").isVisible(),false);
   await add(p,["2","5","K"]);await waitRows(p,1);const original=(await snap(p)).state.rows[0];assert.equal(original.amount,25000);await login(p,true);assert.equal(writes,0);await p.locator("#cloudEnable").click();await status(p);assert.equal(JSON.parse(remote.json).rows[0].id,original.id);
   const backup=await p.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open("smart-money-pwa-v1",1);r.onerror=reject;r.onsuccess=()=>{const db=r.result,q=db.transaction("app").objectStore("app").get("cloud-first-backup");q.onsuccess=()=>{resolve(q.result);db.close();};q.onerror=reject;};}));assert.equal(backup.state.rows[0].id,original.id);
-  const b=await device("#quick-thu"),q=b.page;assert.equal(await q.locator('[data-page="settings"]').isVisible(),true);await login(q);await q.locator("#cloudEnable").click();await status(q);await waitRows(q,1);assert.equal((await snap(q)).state.rows[0].id,original.id);
-  // Navigation to settings during login cancels the pending quick route; retap after link.
-  await q.evaluate(()=>location.hash="#quick-thu");await q.locator('[data-page="entry"]').waitFor({state:"visible"});assert.equal(await q.locator('[data-type="Thu"]').getAttribute("aria-pressed"),"true");
+  const b=await device("#quick-thu"),q=b.page;assert.equal(await q.locator('[data-page="entry"]').isVisible(),true);await q.locator('[data-key="1"]').click();assert.equal(await q.locator("#save").isDisabled(),true);await q.locator("#quickHelp").click();assert.equal(await q.locator('[data-page="settings"]').isVisible(),true);await login(q);await q.locator("#cloudEnable").click();await status(q);await waitRows(q,1);assert.equal((await snap(q)).state.rows[0].id,original.id);
+  // Recovery does not steal navigation or erase the draft.
+  assert.equal(await q.locator('[data-page="settings"]').isVisible(),true);await tab(q,"entry");await q.waitForFunction(()=>!document.getElementById("save").disabled);assert.equal(await q.locator("#amount").inputValue(),"1");assert.equal(await q.locator('[data-type="Thu"]').getAttribute("aria-pressed"),"true");await q.locator('[data-key="C"]').click();
   a.offline(true);await add(p,["3","0","K"]);await waitRows(p,2);await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));a.offline(false);await tab(p,"settings");await p.locator("#cloudCheck").click();await status(p);
   await tab(q,"settings");await q.locator("#cloudCheck").click();await status(q);await waitRows(q,2);assert.equal((await snap(q)).state.rows.reduce((s,r)=>s+r.amount,0),55000);
   await tab(q,"history");await q.locator(".record").filter({hasText:"30.000"}).getByRole("button",{name:"Xóa"}).click();await waitRows(q,1);await status(q);await tab(p,"settings");await p.locator("#cloudCheck").click();await status(p);await waitRows(p,1);assert.equal((await snap(p)).state.rows[0].id,original.id);
   await coldQuick(a);assert.equal((await snap(p)).state.rows[0].id,original.id);assert.match(await p.locator("#cloudHeader").textContent(),/Cloud: Đã đồng bộ · /);assert.match(await p.locator("#cloudCount").textContent(),/Giao dịch cục bộ: 1 · Cloud: 1/);assert.match(await p.locator("#cloudLast").textContent(),/Đồng bộ thành công gần nhất:/);
   // Warm quick route must re-check Cloud, not trust the previous ready flag.
   a.offline(true);await p.evaluate(()=>location.hash="#quick-chi");await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));
-  assert.equal(await p.locator('[data-page="settings"]').isVisible(),true);assert.match(await p.locator("#quickStatus").textContent(),/Chưa mở/);assert.equal(await p.locator("#cloudHeader").textContent(),"Cloud: Chưa đồng bộ");assert.equal(await p.locator("#toast").isVisible(),false);
-  a.offline(false);await p.locator("#cloudCheck").click();await p.locator('[data-page="entry"]').waitFor({state:"visible"});assert.equal(await p.locator('[data-type="Chi"]').getAttribute("aria-pressed"),"true");assert.equal(await p.locator("#quickStatus").isVisible(),false);
-  // User can cancel a pending route without a later sync stealing navigation.
+  assert.equal(await p.locator('[data-page="entry"]').isVisible(),true);assert.match(await p.locator("#quickStatus").textContent(),/Chưa đồng bộ/);assert.equal(await p.locator("#cloudHeader").textContent(),"Cloud: Chưa đồng bộ");assert.equal(await p.locator("#toast").isVisible(),false);
+  await p.locator('[data-key="2"]').click();await p.locator('[data-key="K"]').click();await p.locator("#note").fill("offline quick draft");assert.equal(await p.locator("#save").isDisabled(),true);
+  await p.locator("#quickHelp").click();a.offline(false);await p.locator("#cloudCheck").click();await status(p);assert.equal(await p.locator('[data-page="settings"]').isVisible(),true);await tab(p,"entry");await p.waitForFunction(()=>!document.getElementById("save").disabled);assert.equal(await p.locator('[data-type="Chi"]').getAttribute("aria-pressed"),"true");assert.equal(await p.locator("#quickStatus").isVisible(),false);assert.equal(await p.locator("#amount").inputValue(),"2000");assert.equal(await p.locator("#note").inputValue(),"offline quick draft");
+  await p.locator("#save").click();await waitRows(p,2);await status(p);assert.equal(JSON.parse(remote.json).rows.filter(r=>r.note==="offline quick draft"&&r.amount===2000).length,1);
+  // Navigation during a pending route never steals focus; gate stays until verification.
   a.offline(true);await p.evaluate(()=>location.hash="#quick-thu");await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));await tab(p,"history");a.offline(false);await p.evaluate(()=>window.dispatchEvent(new Event("online")));await status(p);assert.equal(await p.locator('[data-page="history"]').isVisible(),true);
   console.log("PASS warm quick route, real failure, retry, cancel");
   console.log("PASS browser IndexedDB, keypad settings, first backup, opt-in migration, cross-context, quick route, offline retry, delete");
