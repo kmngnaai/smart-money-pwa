@@ -19,7 +19,7 @@ jobs:
           for f in core.js extra.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
           for f in test-*.cjs widget/test-*.cjs; do if [ "$f" != test-browser.cjs ]; then node "$f" || exit 1; fi; done
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
       fail-fast: false
