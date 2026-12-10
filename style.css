@@ -58,3 +58,5 @@
 /* V1.2 P2: isolated read-only cloud settings. */
 #cloudPanel{border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0;background:var(--bg)}
 #cloudPanel h3{margin:0 0 8px}#cloudLogin{display:grid;gap:7px}#cloudLogin button{background:var(--accent);color:#fff;font-weight:650}#cloudStatus,#cloudCount{overflow-wrap:anywhere;margin:6px 0 10px}
+
+.keypad-setting{display:grid;gap:6px;margin:10px 0}.keypad-setting select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px;max-width:100%}
