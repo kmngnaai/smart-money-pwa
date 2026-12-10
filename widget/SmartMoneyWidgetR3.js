@@ -109,9 +109,10 @@ function buildWidget(mode,family,result,quick=false,now=new Date()) {
     const status=addText(w,m.action?m.detail:mode==="demo"?"Mẫu":result?.kind==="stale"?"Cũ":result?.kind==="live"?"Cloud":"—",8);status.centerAlignText();
     w.addSpacer();return w;
   }
-  addText(w,m.title,10,true);
-  addText(w,m.amount,20,true);
-  addText(w,m.month,12,true);
+  const rectangular=family==="accessoryRectangular";
+  addText(w,m.title,rectangular?11:10,true);
+  addText(w,m.amount,rectangular?22:20,true);
+  addText(w,m.month,rectangular?14:12,true);
   addText(w,m.detail,9);
   return w;
 }
