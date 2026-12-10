@@ -34,20 +34,20 @@ async function main(){
  const status=p=>p.waitForFunction(()=>document.getElementById("cloudStatus").textContent==="Đã đồng bộ.");
  const tab=(p,t)=>p.locator('[data-tab="'+t+'"]').click();
  async function login(p,remember=false){await tab(p,"settings");await p.locator("#cloudEmail").fill("test@example.test");await p.locator("#cloudPassword").fill("test-password");if(remember)await p.locator("#cloudRemember").check();await p.locator("#cloudConnect").click();await p.locator("#cloudEnable").waitFor({state:"visible"});}
- async function add(p,keys){await tab(p,"entry");for(const k of keys)await p.locator('[data-key="'+k+'"]').click();await p.locator("#save").click();}
+ async function add(p,keys){await tab(p,"entry");if(await p.locator("#keypad").count()){for(const k of keys)await p.locator('[data-key="'+k+'"]').click();}else await p.locator("#amount").fill(keys.join("").toLowerCase());await p.locator("#save").click();}
  async function coldQuick(d,baseline=0){
   const p=d.page;const release=d.holdRefresh();
   try{await p.goto("about:blank");await p.goto(origin+"/#quick-thu");await p.waitForFunction(()=>document.getElementById("cloudStatus").textContent.includes("khôi phục"));
    if(baseline){assert.equal(await p.locator('[data-page="settings"]').isVisible(),true);if(baseline===1)assert.equal(await p.locator("#toast.error").isVisible(),true);else console.log("REPRODUCED V1.2.1: quick route shows Settings during session restore");}
    else{
     assert.equal(await p.locator('[data-page="entry"]').isVisible(),true);assert.equal(await p.locator('[data-type="Thu"]').getAttribute("aria-pressed"),"true");assert.equal(await p.locator("#toast").isVisible(),false);
-    await p.locator('[data-key="7"]').click();await p.locator('[data-key="K"]').click();await p.locator("#note").fill("draft during restore");assert.equal(await p.locator("#save").isDisabled(),true);
+    await p.locator("#amount").fill("7k");await p.locator("#note").fill("draft during restore");assert.equal(await p.locator("#save").isDisabled(),true);
     const before=await snap(p);await p.evaluate(()=>document.getElementById("entryForm").dispatchEvent(new Event("submit",{cancelable:true})));assert.deepEqual(await snap(p),before);
    }
   }finally{release();}
   await p.locator('[data-page="entry"]').waitFor({state:"visible"});assert.equal(await p.locator('[data-type="Thu"]').getAttribute("aria-pressed"),"true");
   if(baseline===1){assert.equal(await p.locator("#toast.error").isVisible(),true);console.log("REPRODUCED V1.2: false login toast survives successful cold quick route");}
-  if(!baseline){await p.waitForFunction(()=>!document.getElementById("save").disabled);assert.equal(await p.locator("#amount").inputValue(),"7000");assert.equal(await p.locator("#note").inputValue(),"draft during restore");assert.equal(await p.locator("#toast").isVisible(),false);assert.equal(await p.locator("#quickStatus").isVisible(),false);await p.locator('[data-key="C"]').click();await p.locator("#note").fill("");console.log("PASS cold quick route direct entry, guarded save, preserved draft, no false toast");}
+  if(!baseline){await p.waitForFunction(()=>!document.getElementById("save").disabled);assert.equal(await p.locator("#amount").inputValue(),"7k");assert.equal(await p.locator("#note").inputValue(),"draft during restore");assert.equal(await p.locator("#toast").isVisible(),false);assert.equal(await p.locator("#quickStatus").isVisible(),false);await p.locator("#amount").fill("");await p.locator("#note").fill("");console.log("PASS cold quick route direct entry, guarded save, preserved draft, no false toast");}
  }
  async function templateRefreshRace(p,repro=false){
   // Force a delayed toggle after the user has already typed a name.
@@ -61,12 +61,18 @@ async function main(){
  try{
   if(process.env.TEMPLATE_RACE_REPRO){const d=await device();await templateRefreshRace(d.page,true);return;}
   if(process.env.QUICK_REPRO){const d=await device();await add(d.page,["1","K"]);await waitRows(d.page,1);await login(d.page,true);await d.page.locator("#cloudEnable").click();await status(d.page);await coldQuick(d,Number(process.env.QUICK_REPRO));return;}
-  const a=await device(),p=a.page;await tab(p,"settings");assert.equal(await p.locator("#keypadSide").inputValue(),"left");await p.locator("#keypadSide").selectOption("right");await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());await tab(p,"settings");assert.equal(await p.locator("#keypadSide").inputValue(),"right");await tab(p,"entry");assert.equal(await p.locator("#keypad button").first().getAttribute("data-key"),"1");assert.equal(await p.locator("#keypadSide").isVisible(),false);
+  const a=await device(),p=a.page;
+  assert.equal(await p.locator("#keypad,#nativeInput,#keypadSide").count(),0);
+  assert.equal(await p.locator("#amount").isEditable(),true);
+  assert.equal(await p.locator("#amount").getAttribute("inputmode"),"text");
+  for(const [raw,want] of [["1k","1.000 đ"],["1m","1.000.000 đ"],["1.5m","1.500.000 đ"],["1,5m","1.500.000 đ"],["25000","25.000 đ"]]){await p.locator("#amount").fill(raw);assert.equal(await p.locator("#preview").textContent(),want);assert.equal(await p.locator("#save").isEnabled(),true);}
+  await p.locator("#amount").fill("abc");assert.equal(await p.locator("#save").isDisabled(),true);assert.equal((await snap(p)).state.rows.length,0);await p.locator("#amount").fill("");
+  await tab(p,"settings");assert.equal(await p.locator("#keypadSide").count(),0);await tab(p,"entry");console.log("PASS native amount input, no fixed keypad, k/m preview and invalid guard");
   await add(p,["2","5","K"]);await waitRows(p,1);const original=(await snap(p)).state.rows[0];assert.equal(original.amount,25000);await login(p,true);assert.equal(writes,0);await p.locator("#cloudEnable").click();await status(p);assert.equal(JSON.parse(remote.json).rows[0].id,original.id);
   const backup=await p.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open("smart-money-pwa-v1",1);r.onerror=reject;r.onsuccess=()=>{const db=r.result,q=db.transaction("app").objectStore("app").get("cloud-first-backup");q.onsuccess=()=>{resolve(q.result);db.close();};q.onerror=reject;};}));assert.equal(backup.state.rows[0].id,original.id);
-  const b=await device("#quick-thu"),q=b.page;assert.equal(await q.locator('[data-page="entry"]').isVisible(),true);await q.locator('[data-key="1"]').click();assert.equal(await q.locator("#save").isDisabled(),true);await q.locator("#quickHelp").click();assert.equal(await q.locator('[data-page="settings"]').isVisible(),true);await login(q);await q.locator("#cloudEnable").click();await status(q);await waitRows(q,1);assert.equal((await snap(q)).state.rows[0].id,original.id);
+  const b=await device("#quick-thu"),q=b.page;assert.equal(await q.locator('[data-page="entry"]').isVisible(),true);await q.locator("#amount").fill("1");assert.equal(await q.locator("#save").isDisabled(),true);await q.locator("#quickHelp").click();assert.equal(await q.locator('[data-page="settings"]').isVisible(),true);await login(q);await q.locator("#cloudEnable").click();await status(q);await waitRows(q,1);assert.equal((await snap(q)).state.rows[0].id,original.id);
   // Recovery does not steal navigation or erase the draft.
-  assert.equal(await q.locator('[data-page="settings"]').isVisible(),true);await tab(q,"entry");await q.waitForFunction(()=>!document.getElementById("save").disabled);assert.equal(await q.locator("#amount").inputValue(),"1");assert.equal(await q.locator('[data-type="Thu"]').getAttribute("aria-pressed"),"true");await q.locator('[data-key="C"]').click();
+  assert.equal(await q.locator('[data-page="settings"]').isVisible(),true);await tab(q,"entry");await q.waitForFunction(()=>!document.getElementById("save").disabled);assert.equal(await q.locator("#amount").inputValue(),"1");assert.equal(await q.locator('[data-type="Thu"]').getAttribute("aria-pressed"),"true");await q.locator("#amount").fill("");
   a.offline(true);await add(p,["3","0","K"]);await waitRows(p,2);await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));a.offline(false);await tab(p,"settings");await p.locator("#cloudCheck").click();await status(p);
   await tab(q,"settings");await q.locator("#cloudCheck").click();await status(q);await waitRows(q,2);assert.equal((await snap(q)).state.rows.reduce((s,r)=>s+r.amount,0),55000);
   await tab(q,"history");await q.locator(".record").filter({hasText:"30.000"}).getByRole("button",{name:"Xóa"}).click();await waitRows(q,1);await status(q);await tab(p,"settings");await p.locator("#cloudCheck").click();await status(p);await waitRows(p,1);assert.equal((await snap(p)).state.rows[0].id,original.id);
@@ -74,8 +80,8 @@ async function main(){
   // Warm quick route must re-check Cloud, not trust the previous ready flag.
   a.offline(true);await p.evaluate(()=>location.hash="#quick-chi");await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));
   assert.equal(await p.locator('[data-page="entry"]').isVisible(),true);assert.match(await p.locator("#quickStatus").textContent(),/Chưa đồng bộ/);assert.equal(await p.locator("#cloudHeader").textContent(),"Cloud: Chưa đồng bộ");assert.equal(await p.locator("#toast").isVisible(),false);
-  await p.locator('[data-key="2"]').click();await p.locator('[data-key="K"]').click();await p.locator("#note").fill("offline quick draft");assert.equal(await p.locator("#save").isDisabled(),true);
-  await p.locator("#quickHelp").click();a.offline(false);await p.locator("#cloudCheck").click();await status(p);assert.equal(await p.locator('[data-page="settings"]').isVisible(),true);await tab(p,"entry");await p.waitForFunction(()=>!document.getElementById("save").disabled);assert.equal(await p.locator('[data-type="Chi"]').getAttribute("aria-pressed"),"true");assert.equal(await p.locator("#quickStatus").isVisible(),false);assert.equal(await p.locator("#amount").inputValue(),"2000");assert.equal(await p.locator("#note").inputValue(),"offline quick draft");
+  await p.locator("#amount").fill("2k");await p.locator("#note").fill("offline quick draft");assert.equal(await p.locator("#save").isDisabled(),true);
+  await p.locator("#quickHelp").click();a.offline(false);await p.locator("#cloudCheck").click();await status(p);assert.equal(await p.locator('[data-page="settings"]').isVisible(),true);await tab(p,"entry");await p.waitForFunction(()=>!document.getElementById("save").disabled);assert.equal(await p.locator('[data-type="Chi"]').getAttribute("aria-pressed"),"true");assert.equal(await p.locator("#quickStatus").isVisible(),false);assert.equal(await p.locator("#amount").inputValue(),"2k");assert.equal(await p.locator("#note").inputValue(),"offline quick draft");
   await p.locator("#save").click();await waitRows(p,2);await status(p);assert.equal(JSON.parse(remote.json).rows.filter(r=>r.note==="offline quick draft"&&r.amount===2000).length,1);
   // Navigation during a pending route never steals focus; gate stays until verification.
   a.offline(true);await p.evaluate(()=>location.hash="#quick-thu");await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));await tab(p,"history");a.offline(false);await p.evaluate(()=>window.dispatchEvent(new Event("online")));await status(p);assert.equal(await p.locator('[data-page="history"]').isVisible(),true);
@@ -84,19 +90,19 @@ async function main(){
   await tab(p,"entry");await p.locator('[data-type="Chi"]').click();
   assert.equal(await p.locator("#entryDateMode").inputValue(),"today");
   const expected=await p.evaluate(()=>{const now=new Date(),y=new Date(now);y.setDate(y.getDate()-1);return {today:MoneyExtra.day(now),yesterday:MoneyExtra.day(y)};});
-  await p.locator("#entryDateMode").selectOption("yesterday");await p.locator('[data-key="8"]').click();await p.locator('[data-key="K"]').click();await p.locator("#note").fill("synthetic backfill");
+  await p.locator("#entryDateMode").selectOption("yesterday");await p.locator("#amount").fill("8k");await p.locator("#note").fill("synthetic backfill");
   await p.locator('[data-type="Thu"]').click();assert.equal(await p.locator("#entryDateMode").inputValue(),"yesterday");await p.locator('[data-type="Chi"]').click();
   await p.locator("#save").click();await waitRows(p,3);await status(p);
   const saved=(await snap(p)).state.rows.find(r=>r.note==="synthetic backfill");assert.equal(saved.amount,8000);assert.equal(await p.evaluate(d=>MoneyExtra.day(new Date(d)),saved.date),expected.yesterday);assert.equal(JSON.parse(remote.json).rows.find(r=>r.id===saved.id).date,saved.date);
   assert.equal(await p.locator("#entryDateMode").inputValue(),"today");
   await tab(p,"history");await p.locator(".record").filter({hasText:"synthetic backfill"}).getByRole("button",{name:"Sửa"}).click();assert.equal(await p.locator("#entryDate").inputValue(),expected.yesterday);await p.locator("#note").fill("synthetic backfill edited");await p.locator("#save").click();await p.waitForFunction(id=>window.MoneySyncStore.snapshot().then(s=>s.state.rows.find(r=>r.id===id)?.note==="synthetic backfill edited"),saved.id);await status(p);assert.equal((await snap(p)).state.rows.find(r=>r.id===saved.id).date,saved.date);
   await tab(p,"history");await p.locator(".record").filter({hasText:"synthetic backfill edited"}).getByRole("button",{name:"Sửa"}).click();await p.locator("#entryDate").fill("2024-02-29");await p.locator("#save").click();await p.waitForFunction(id=>window.MoneySyncStore.snapshot().then(s=>MoneyExtra.day(new Date(s.state.rows.find(r=>r.id===id).date))==="2024-02-29"),saved.id);await status(p);
-  await p.locator("#entryDateMode").selectOption("custom");await p.locator("#entryDate").fill("");await p.locator('[data-key="1"]').click();assert.equal(await p.locator("#save").isDisabled(),true);const beforeInvalid=await snap(p);await p.evaluate(()=>document.getElementById("entryForm").dispatchEvent(new Event("submit",{cancelable:true})));assert.deepEqual(await snap(p),beforeInvalid);
-  await p.locator("#entryDateMode").selectOption("today");await p.locator('[data-key="C"]').click();
+  await p.locator("#entryDateMode").selectOption("custom");await p.locator("#entryDate").fill("");await p.locator("#amount").fill("1");assert.equal(await p.locator("#save").isDisabled(),true);const beforeInvalid=await snap(p);await p.evaluate(()=>document.getElementById("entryForm").dispatchEvent(new Event("submit",{cancelable:true})));assert.deepEqual(await snap(p),beforeInvalid);
+  await p.locator("#entryDateMode").selectOption("today");await p.locator("#amount").fill("");
   console.log("PASS date backfill, type switch, linked sync, edit preserve timestamp/change date, invalid synthetic submit");
   await templateRefreshRace(p);
   const beforeTemplate=await snap(p),beforeWrites=writes;
-  await p.locator('[data-key="4"]').click();await p.locator('[data-key="K"]').click();await p.locator("#note").fill("synthetic template note");
+  await p.locator("#amount").fill("4k");await p.locator("#note").fill("synthetic template note");
   await p.locator("#templatePanel summary").click();await p.locator("#templateName").fill("Synthetic template");await p.locator("#templateName").press("Enter");assert.deepEqual(await snap(p),beforeTemplate);
   await p.locator("#templateAdd").click();await p.waitForFunction(()=>document.getElementById("templateSelect").value!=="");const tid=await p.locator("#templateSelect").inputValue();assert.deepEqual(await snap(p),beforeTemplate);assert.equal(writes,beforeWrites);
   await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());await status(p);await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption(tid);await p.locator("#entryDateMode").selectOption("yesterday");await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"4000");assert.equal(await p.locator("#note").inputValue(),"synthetic template note");assert.equal(await p.locator("#entryDateMode").inputValue(),"yesterday");assert.deepEqual((await snap(p)).state,beforeTemplate.state);
@@ -137,7 +143,7 @@ async function main(){
   await p.locator("#templateCloudCheck").click();await templateStatus(p,"Đã đồng bộ (0)");assert.deepEqual((await p.evaluate(()=>MoneyTemplateStore.snapshot())).rows,[]);
   assert.equal(JSON.stringify(remote),ledgerAfterQ);assert.equal(writes,writesAfterQ);assert.equal(ledgerBefore,ledgerAfterQ);assert.equal(ledgerWrites,writesAfterQ);
   console.log("PASS template Cloud opt-in, denial isolation, cross-device add/rename/delete, ledger unchanged");
-  console.log("PASS browser IndexedDB, keypad settings, first backup, opt-in migration, cross-context, quick route, offline retry, delete");
+  console.log("PASS browser IndexedDB, native input, first backup, opt-in migration, cross-context, quick route, offline retry, delete");
  }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
 }
 main().catch(e=>{console.error(e);server.close();process.exitCode=1;});

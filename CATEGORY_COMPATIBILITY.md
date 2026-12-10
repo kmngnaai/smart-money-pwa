@@ -1,0 +1,14 @@
+# V1.4 category compatibility gate (P0/P1 foundation)
+
+Baseline: main 7e09ec9479fbaaa92719ed275760225fa780788e (V1.3 P2b2).
+
+Evidence: core.validate rejects non-built-in categories and strips extra row fields; cloud-sync canonical and cloud-p1 encode/decode use it. Do not add custom fields or names to money-v1. The new pure module is not loaded by the app yet. No user-facing change or release version bump in this foundation.
+
+Proposed integration: versioned separate catalog and row assignments; schema-1 row uses existing Khác/Thu khác as compatibility fallback, never as the custom label in new UI when a valid assignment exists. Stable IDs, same-type rename, archive (no physical deletion), reorder, constrained icon/color. Preserve history after rename/archive. A link binds to the exact canonical row; any old-client edit invalidates the link for automatic display and requires review. Old clients show fallback; cannot know if an unchanged fallback was intentionally selected. Do not silently reattach a changed row or create a missing ledger row. Orphan links must not resurrect deleted transactions. New-client save/edit/delete and local assignment changes must be one IndexedDB transaction. Handle concurrent tabs, stale expected row/link, and cloud arrival order. Keep explicit review for missing/stale links, do not silently report them as custom.
+
+Next gates before runtime release:
+- Integrate catalog UI and entry/history/report projection (group by stable ID, not label; safe keys); custom assignments on ledger rows, exact totals and no duplicate rows.
+- Template assignments and separate versioned backup/restore; legacy ledger JSON remains readable; warn if custom metadata absent. Verify offline, old client edits/deletes, rollback, cross-tab.
+- Cloud metadata owner/ETag/merge, independent status; handle partial ledger/metadata arrival, concurrent edits and deletes; no changes to Firebase rules without approval. Authenticated production permission and real iPhone remain separate acceptance gates.
+- Confirmed classification suggestions only, no automatic save or silent category changes.
+- No V1.5 work until user asks after V1.4.

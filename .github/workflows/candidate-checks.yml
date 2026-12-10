@@ -1,7 +1,7 @@
 name: Smart Money candidate checks
 on:
   push:
-    branches: [v1.2-release-candidate, v1.2.1-candidate, v1.2.2-candidate, widget-r3-candidate, v1.3-p1-candidate, v1.3-p2-candidate, v1.3-p2b-backup-candidate, v1.3-p2b-cloud-candidate]
+    branches: [v1.2-release-candidate, v1.2.1-candidate, v1.2.2-candidate, widget-r3-candidate, v1.3-p1-candidate, v1.3-p2-candidate, v1.3-p2b-backup-candidate, v1.3-p2b-cloud-candidate, v1.4-p0-candidate]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
           node-version: '22'
       - name: Syntax and unit regression
         run: |
-          for f in core.js extra.js templates.js templates-sync.js templates-cloud-ui.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
+          for f in core.js categories.js extra.js templates.js templates-sync.js templates-cloud-ui.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
           node --input-type=module --check < widget/SmartMoneyWidgetR3.js
           for f in test-*.cjs widget/test-*.cjs; do if [ "$f" != test-browser.cjs ] && [ "$f" != test-upgrade.cjs ]; then node "$f" || exit 1; fi; done
   browser:
@@ -52,7 +52,7 @@ jobs:
           git archive f4946e35a12cfb5bd3500f8e1fc94d1ee3b82942 | tar -x -C "$RUNNER_TEMP/smart-money-v121"
           BASELINE_DIR="$RUNNER_TEMP/smart-money-v121" QUICK_REPRO=2 node test-browser.cjs
       - name: Reproduce template refresh race on exact P2a candidate
-        if: github.ref_name == 'v1.3-p2-candidate' || github.ref_name == 'v1.3-p2b-backup-candidate' || github.ref_name == 'v1.3-p2b-cloud-candidate'
+        if: github.ref_name == 'v1.3-p2-candidate' || github.ref_name == 'v1.3-p2b-backup-candidate' || github.ref_name == 'v1.3-p2b-cloud-candidate' || startsWith(github.ref_name, 'v1.4-')
         env:
           BROWSER: ${{ matrix.engine }}
         run: |
@@ -79,7 +79,7 @@ jobs:
           BROWSER: ${{ matrix.engine }}
         run: BASELINE_VERSION=1.2.1 BASELINE_DIR="$RUNNER_TEMP/smart-money-v121" node test-upgrade.cjs
       - name: Upgrade from exact V1.2.2 and verify offline
-        if: startsWith(github.ref_name, 'v1.3-')
+        if: startsWith(github.ref_name, 'v1.3-') || startsWith(github.ref_name, 'v1.4-')
         env:
           BROWSER: ${{ matrix.engine }}
         run: |
@@ -87,7 +87,7 @@ jobs:
           git archive 7dc2dfa4eac1fc75674c3d0fd357adbaf0deb52c | tar -x -C "$RUNNER_TEMP/smart-money-v122"
           BASELINE_VERSION=1.2.2 BASELINE_DIR="$RUNNER_TEMP/smart-money-v122" node test-upgrade.cjs
       - name: Upgrade from exact V1.3 P1 and verify offline
-        if: github.ref_name == 'v1.3-p2-candidate' || github.ref_name == 'v1.3-p2b-backup-candidate' || github.ref_name == 'v1.3-p2b-cloud-candidate'
+        if: github.ref_name == 'v1.3-p2-candidate' || github.ref_name == 'v1.3-p2b-backup-candidate' || github.ref_name == 'v1.3-p2b-cloud-candidate' || startsWith(github.ref_name, 'v1.4-')
         env:
           BROWSER: ${{ matrix.engine }}
         run: |
@@ -95,7 +95,7 @@ jobs:
           git archive 2949ee5aed783af62902d7b94d78f95c8336e7a0 | tar -x -C "$RUNNER_TEMP/smart-money-v13p1"
           BASELINE_VERSION=1.3.0-p1 BASELINE_DIR="$RUNNER_TEMP/smart-money-v13p1" node test-upgrade.cjs
       - name: Upgrade from exact V1.3 P2a and preserve existing templates
-        if: github.ref_name == 'v1.3-p2b-backup-candidate' || github.ref_name == 'v1.3-p2b-cloud-candidate'
+        if: github.ref_name == 'v1.3-p2b-backup-candidate' || github.ref_name == 'v1.3-p2b-cloud-candidate' || startsWith(github.ref_name, 'v1.4-')
         env:
           BROWSER: ${{ matrix.engine }}
         run: |
@@ -103,13 +103,21 @@ jobs:
           git archive 5df404ed32412e1eda4b3ff72d4b2ad44d4a230b | tar -x -C "$RUNNER_TEMP/smart-money-v13p2"
           BASELINE_VERSION=1.3.0-p2 BASELINE_DIR="$RUNNER_TEMP/smart-money-v13p2" node test-upgrade.cjs
       - name: Upgrade exact P2b1 and preserve existing templates
-        if: github.ref_name == 'v1.3-p2b-cloud-candidate'
+        if: github.ref_name == 'v1.3-p2b-cloud-candidate' || startsWith(github.ref_name, 'v1.4-')
         env:
           BROWSER: ${{ matrix.engine }}
         run: |
           mkdir -p "$RUNNER_TEMP/smart-money-v13p2b1"
           git archive 0b42cfc0fd11e03e33fa092db66ab5fc4fe35d26 | tar -x -C "$RUNNER_TEMP/smart-money-v13p2b1"
           BASELINE_VERSION=1.3.0-p2b1 BASELINE_DIR="$RUNNER_TEMP/smart-money-v13p2b1" node test-upgrade.cjs
+      - name: Upgrade exact P2b2 and preserve existing templates
+        if: startsWith(github.ref_name, 'v1.4-')
+        env:
+          BROWSER: ${{ matrix.engine }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/smart-money-v13p2b2"
+          git archive 7e09ec9479fbaaa92719ed275760225fa780788e | tar -x -C "$RUNNER_TEMP/smart-money-v13p2b2"
+          BASELINE_VERSION=1.3.0-p2b2 BASELINE_DIR="$RUNNER_TEMP/smart-money-v13p2b2" node test-upgrade.cjs
   firebase-public-probe:
     runs-on: ubuntu-24.04
     timeout-minutes: 3

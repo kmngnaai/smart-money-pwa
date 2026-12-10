@@ -14,12 +14,12 @@ async function main(){
  const snapshot=p=>p.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open("smart-money-pwa-v1",1);r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,t=db.transaction("app"),q=t.objectStore("app").get("state");t.oncomplete=()=>{db.close();resolve(q.result);};t.onabort=()=>{db.close();reject(t.error);};};}));
  const controlled=p=>p.waitForFunction(()=>!!navigator.serviceWorker.controller);
  const tab=(p,t)=>p.locator('[data-tab="'+t+'"]').click();
- async function add(p,type,keys,note){await tab(p,"entry");await p.locator('[data-type="'+type+'"]').click();await p.locator("#note").fill(note);for(const k of keys)await p.locator('[data-key="'+k+'"]').click();await p.locator("#save").click();await p.waitForFunction(()=>document.getElementById("amount").value==="");}
+ async function add(p,type,keys,note){await tab(p,"entry");await p.locator('[data-type="'+type+'"]').click();await p.locator("#note").fill(note);if(await p.locator("#keypad").count()){for(const k of keys)await p.locator('[data-key="'+k+'"]').click();}else await p.locator("#amount").fill(keys.join("").toLowerCase());await p.locator("#save").click();await p.waitForFunction(()=>document.getElementById("amount").value==="");}
  try{
   let p=await context.newPage();await p.goto(origin+"/");await p.waitForFunction(v=>document.getElementById("status").textContent==="Lưu trên thiết bị · V"+v,baseline);await controlled(p);
   await add(p,"Chi",["2","5","K"],"synthetic expense");await add(p,"Thu",["1","M"],"synthetic income");
   const before=await snapshot(p);assert.equal(before.rows.length,2);assert.equal(before.rows.reduce((s,r)=>s+r.amount,0),1025000);
-  if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1")){
+  if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1"||baseline==="1.3.0-p2b2")){
    await p.locator('[data-type="Chi"]').click();await p.locator('[data-key="3"]').click();await p.locator('[data-key="K"]').click();await p.locator("#templatePanel summary").click();await p.locator("#templateName").fill("existing template");await p.locator("#templateAdd").click();await p.waitForFunction(()=>document.getElementById("templateSelect").value!=="");
    assert.deepEqual(await snapshot(p),before);
   }
@@ -30,23 +30,23 @@ async function main(){
   await p.reload();await p.waitForFunction(v=>document.getElementById("status").textContent==="Lưu trên thiết bị · V"+v,baseline);
   await p.close();
   p=await context.newPage();await p.goto(origin+"/");await controlled(p);
-  await p.waitForFunction(async oldCache=>{const r=await navigator.serviceWorker.getRegistration();return !r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.3.0-p2b2")&&!(await caches.keys()).includes(oldCache);},oldCache,{timeout:30000});
+  await p.waitForFunction(async oldCache=>{const r=await navigator.serviceWorker.getRegistration();return !r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.4.0-p0-ui")&&!(await caches.keys()).includes(oldCache);},oldCache,{timeout:30000});
   await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());
-  assert.equal(await p.locator("#status").textContent(),"Lưu trên thiết bị · V1.3.0-p2b2");assert.deepEqual(await snapshot(p),before);
-  if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1")){await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption({label:"existing template · Chi · 3.000 đ"});await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"3000");assert.deepEqual(await snapshot(p),before);await p.locator('[data-key="C"]').click();}
-  await tab(p,"settings");assert.equal(await p.locator("#cloudStatus").textContent(),"Chưa đăng nhập.");assert.equal(await p.locator("#keypadSide").inputValue(),"left");
+  assert.equal(await p.locator("#status").textContent(),"Lưu trên thiết bị · V1.4.0-p0-ui");assert.deepEqual(await snapshot(p),before);
+  if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1"||baseline==="1.3.0-p2b2")){await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption({label:"existing template · Chi · 3.000 đ"});await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"3000");assert.deepEqual(await snapshot(p),before);await p.locator("#amount").fill("");}
+  await tab(p,"settings");assert.equal(await p.locator("#cloudStatus").textContent(),"Chưa đăng nhập.");assert.equal(await p.locator("#keypadSide").count(),0);
   console.log("PASS exact V"+baseline+" state after worker activation");
   // Stop the origin itself. WebKit's Playwright offline emulation returned an internal
   // navigation error; this tests the actual worker cache without relying on that emulation.
   await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
   if(process.env.BROWSER!=="webkit")await context.setOffline(true);
   await p.goto(origin+"/?offline=1");await p.waitForFunction(()=>window.MoneySyncStore?.ready());await controlled(p);assert.deepEqual(await snapshot(p),before);
-  await tab(p,"entry");await p.locator('[data-type="Chi"]').click();await p.locator('[data-key="5"]').click();await p.locator('[data-key="K"]').click();await p.locator("#templatePanel summary").click();await p.locator("#templateName").fill("offline template");await p.locator("#templateAdd").click();await p.waitForFunction(()=>document.getElementById("templateSelect").value!=="");assert.deepEqual(await snapshot(p),before);
-  await p.goto(origin+"/?offline=template");await p.waitForFunction(()=>window.MoneySyncStore?.ready());await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption({label:"offline template · Chi · 5.000 đ"});await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"5000");assert.deepEqual(await snapshot(p),before);await p.locator('[data-key="C"]').click();
+  await tab(p,"entry");await p.locator('[data-type="Chi"]').click();await p.locator("#amount").fill("5k");await p.locator("#templatePanel summary").click();await p.locator("#templateName").fill("offline template");await p.locator("#templateAdd").click();await p.waitForFunction(()=>document.getElementById("templateSelect").value!=="");assert.deepEqual(await snapshot(p),before);
+  await p.goto(origin+"/?offline=template");await p.waitForFunction(()=>window.MoneySyncStore?.ready());await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption({label:"offline template · Chi · 5.000 đ"});await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"5000");assert.deepEqual(await snapshot(p),before);await p.locator("#amount").fill("");
   await add(p,"Chi",["5","K"],"synthetic offline");const after=await snapshot(p);assert.equal(after.rows.length,3);for(const row of before.rows)assert.deepEqual(after.rows.find(r=>r.id===row.id),row);
   await p.goto(origin+"/?offline=2");await p.waitForFunction(()=>window.MoneySyncStore?.ready());assert.deepEqual(await snapshot(p),after);
   if(process.env.BROWSER!=="webkit")await context.setOffline(false);assert.equal(external,0);
-  console.log("PASS V"+baseline+" -> V1.3.0-p2b2: waiting worker, old cache retirement, exact state/IDs/prefs, offline reload/save, no Cloud request before opt-in");
+  console.log("PASS V"+baseline+" -> V1.4.0-p0-ui: waiting worker, old cache retirement, exact state/IDs/prefs, offline reload/save, no Cloud request before opt-in");
  }finally{await context.close();await browser.close();server.close();}
 }
 main().catch(e=>{console.error(e);server.close();process.exitCode=1;});
