@@ -89,12 +89,12 @@ function makeMoneyCloud({base,key,uid,validate,fetcher=fetch,clock=Date.now}) {
     if(r.status!==200||JSON.stringify(decode(r.data))!==JSON.stringify(validate(state)))throw Error("Cloud write not verified");
   }
   // Separate versioned metadata; the old money-v1 path and encoding are untouched.
-  async function templateRequest(owner,options){
+  async function templateRequest(owner,options,channel="entry-templates-v1"){
     const current=generation;
     if(!session||session.uid!==owner)throw Error("Cloud account mismatch");
     const id=await token();
     if(current!==generation||session?.uid!==owner)throw Error("Cloud session changed");
-    const r=await request(base+"/users/"+encodeURIComponent(owner)+"/entry-templates-v1.json?auth="+encodeURIComponent(id),options);
+    const r=await request(base+"/users/"+encodeURIComponent(owner)+"/"+channel+".json?auth="+encodeURIComponent(id),options);
     if(current!==generation||session?.uid!==owner)throw Error("Cloud session changed");
     return r;
   }
@@ -116,6 +116,22 @@ function makeMoneyCloud({base,key,uid,validate,fetcher=fetch,clock=Date.now}) {
     if(r.status===412)throw Error("Mẫu Cloud đã thay đổi; thử lại.");
     if(r.status!==200||JSON.stringify(decodeTemplates(r.data))!==JSON.stringify(rows))throw Error("Chưa xác minh ghi mẫu Cloud (HTTP "+r.status+")");
   }
-  return {signIn,signOut,read,initialUpload,write,credential,resume,readTemplates,writeTemplates};
+  function decodeCategories(data){
+    if(data===null)return null;
+    if(!data||data.format!==1||typeof data.json!=="string")throw Error("Unknown category Cloud format");
+    return JSON.parse(data.json);
+  }
+  async function readCategories(owner){
+    const r=await templateRequest(owner,{headers:{"X-Firebase-ETag":"true"}},"custom-category-data-v1");
+    if(r.status!==200||!r.etag)throw Error("Không đọc được danh mục Cloud (HTTP "+r.status+")");
+    return {data:decodeCategories(r.data),etag:r.etag};
+  }
+  async function writeCategories(owner,data,etag){
+    if(typeof etag!=="string"||!etag)throw Error("Missing category ETag");
+    const r=await templateRequest(owner,{method:"PUT",headers:{"Content-Type":"application/json","if-match":etag},body:JSON.stringify({format:1,json:JSON.stringify(data)})},"custom-category-data-v1");
+    if(r.status===412)throw Error("Danh mục Cloud đã thay đổi; thử lại.");
+    if(r.status!==200||JSON.stringify(decodeCategories(r.data))!==JSON.stringify(data))throw Error("Chưa xác minh ghi danh mục Cloud (HTTP "+r.status+")");
+  }
+  return {signIn,signOut,read,initialUpload,write,credential,resume,readTemplates,writeTemplates,readCategories,writeCategories};
 }
 if(typeof module!=="undefined")module.exports=makeMoneyCloud;

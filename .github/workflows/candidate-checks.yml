@@ -16,7 +16,7 @@ jobs:
           node-version: '22'
       - name: Syntax and unit regression
         run: |
-          for f in core.js categories.js categories-ui.js extra.js templates.js templates-sync.js templates-cloud-ui.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
+          for f in category-backup.js category-sync.js category-cloud-ui.js core.js categories.js categories-ui.js extra.js templates.js templates-sync.js templates-cloud-ui.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
           node --input-type=module --check < widget/SmartMoneyWidgetR3.js
           for f in test-*.cjs widget/test-*.cjs; do if [ "$f" != test-browser.cjs ] && [ "$f" != test-upgrade.cjs ] && [ "$f" != test-category-browser.cjs ]; then node "$f" || exit 1; fi; done
   browser:

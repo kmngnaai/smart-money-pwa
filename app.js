@@ -56,6 +56,34 @@
   if($("templatePanel").open)await refreshTemplates();return rows;
  }
  window.MoneyTemplateStore={snapshot:templateSnapshot,backup:templateSyncBackup,commit:templateSyncCommit};
+ const categoryMetaKey="custom-category-cloud-meta-v1",categoryBackupKey="custom-category-cloud-first-backup-v1";
+ const categoryKeys={catalog:K.key,links:K.linkKey,customTemplates:MoneyTemplates.customKey};
+ function categoryCloudTransaction(snap=null,uid=null,fn=null){return new Promise((resolve,reject)=>{
+  const t=db.transaction("app",fn?"readwrite":"readonly"),o=t.objectStore("app"),a=Object.fromEntries(Object.entries(categoryKeys).map(([k,v])=>[k,o.get(v)])),b=o.get(categoryMetaKey),c=o.get("cloud-meta"),d=o.get(categoryBackupKey);let result,err;
+  t.oncomplete=()=>resolve(result);t.onabort=()=>reject(err||t.error||Error("Không đọc/lưu được danh mục Cloud."));t.onerror=()=>{};
+  d.onsuccess=()=>{try{
+   const data=MoneyCategorySync.canonical(Object.fromEntries(Object.entries(a).map(([k,r])=>[k,r.result??[]]))),meta=b.result??null,ledgerUid=c.result?.uid??null;
+   if(!fn){result={data,meta,ledgerUid};return;}
+   if(ledgerUid!==uid||JSON.stringify(meta)!==JSON.stringify(snap.meta))throw Error("Phiên đồng bộ danh mục đã thay đổi.");
+   result=fn(o,data,d.result);
+  }catch(e){err=e;t.abort();}};
+ });}
+ window.MoneyCategoryStore={
+  snapshot:()=>categoryCloudTransaction(),
+  backup:(snap,uid)=>categoryCloudTransaction(snap,uid,(o,data,saved)=>{
+   if(!MoneyCategorySync.same(data,snap.data))throw Error("Danh mục đã thay đổi; xác nhận lại.");
+   if(saved&&saved.uid!==uid)throw Error("Bản sao danh mục thuộc tài khoản khác.");
+   if(!saved)o.put({uid,data,createdAt:new Date().toISOString()},categoryBackupKey);
+  }),
+  commit:async(snap,meta,merge)=>{
+   const next=await categoryCloudTransaction(snap,meta.uid,(o,data)=>{
+    const result=merge(snap.data,data,meta.base);
+    for(const [k,v] of Object.entries(categoryKeys))if(JSON.stringify(result[k])!==JSON.stringify(data[k]))o.put(result[k],v);
+    o.put(meta,categoryMetaKey);return result;
+   });
+   await refreshCloudView();if($("templatePanel").open)await refreshTemplates();return next;
+  }
+ };
  const templateOptionId=r=>(r.customId?"custom:":"legacy:")+r.id;
  function selectedTemplate(){return templates.find(r=>templateOptionId(r)===$("templateSelect").value);}
  function templateButtons(){const selected=!!selectedTemplate();for(const id of ["templateLoad","templateUpdate","templateDelete"])$(id).disabled=templateBusy||!selected;$("templateAdd").disabled=templateBusy;$("templateSelect").disabled=templateBusy;$("templateBackup").disabled=templateBusy;$("templateRestore").disabled=templateBusy;}
@@ -78,7 +106,7 @@
     if(kind==="update"&&!confirm("Cập nhật mẫu "+selected.name+" bằng nội dung đang nhập?"))return;
     op={kind,row,expected:selected};
    }
-   templateBusy=true;templateButtons();templates=await templateStore(op);renderTemplates(op.row?templateOptionId(op.row):"");toast(kind==="delete"?"Đã xóa mẫu":"Đã lưu mẫu (chưa ghi giao dịch)");if(!(op.row?.customId||op.expected?.customId))window.dispatchEvent(new Event("money-template-change"));
+   templateBusy=true;templateButtons();templates=await templateStore(op);renderTemplates(op.row?templateOptionId(op.row):"");toast(kind==="delete"?"Đã xóa mẫu":"Đã lưu mẫu (chưa ghi giao dịch)");window.dispatchEvent(new Event(op.row?.customId||op.expected?.customId?"money-category-change":"money-template-change"));
   }catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}
  }
  function loadTemplate(){
@@ -140,7 +168,7 @@
  });}
  function exportFile(name,text,mime){const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
  async function start(){
-  try{db=await openDB();state=await read();MoneyCategoryUI.mount(document,db,toast,rows=>{catalog=rows;renderChoices();preview();});ready=true;$("status").textContent="Lưu trên thiết bị · V1.4.0-p2c";MoneyReport.setPeriod("month");reset();tab("entry");
+  try{db=await openDB();state=await read();MoneyCategoryUI.mount(document,db,toast,(rows,changed)=>{catalog=rows;renderChoices();preview();if(changed)window.dispatchEvent(new Event("money-category-change"));});ready=true;$("status").textContent="Lưu trên thiết bị · V1.4.0-p3a";MoneyReport.setPeriod("month");reset();tab("entry");
    $("entryForm").addEventListener("submit",async e=>{e.preventDefault();if(busy||pendingQuick||!categoryConfirmed)return;const amount=C.money($("amount").value);if(!amount){toast("Số tiền không hợp lệ.",true);return;}let timestamp;try{timestamp=entryTimestamp();}catch(e){reportError(e);return;}const r={id:edit?.id||crypto.randomUUID(),type,amount,category,payment,note:$("note").value.trim(),date:timestamp};if(await operate({kind:"save",row:r,edit:!!edit,expected:edit,expectedLink:editLink,customId,categoryConfirmed},"Đã lưu "+fmt(amount)))reset();});
    $("templatePanel").addEventListener("toggle",()=>{if($("templatePanel").open)refreshTemplates();});
    $("templateSelect").addEventListener("change",()=>{$("templateName").value=selectedTemplate()?.name||"";templateButtons();});
@@ -152,6 +180,7 @@
    $("entryDate").addEventListener("input",preview);$("entryDate").addEventListener("change",preview);
    $("cancelEdit").addEventListener("click",()=>reset());for(const b of document.querySelectorAll("[data-type]"))b.addEventListener("click",()=>{if(!busy&&b.dataset.type!==type){if(edit&&!confirm("Bỏ thay đổi đang sửa?"))return;const a=$("amount").value,n=$("note").value,mode=edit?"today":$("entryDateMode").value,d=$("entryDate").value;reset(b.dataset.type);setEntryDate(mode,d);$("amount").value=a;$("note").value=n;preview();}});
    for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{if(!busy)tab(b.dataset.tab);});for(const b of document.querySelectorAll("[data-period]"))b.addEventListener("click",()=>{MoneyReport.setPeriod(b.dataset.period);report();});for(const id of ["dateFrom","dateTo"])$(id).addEventListener("change",()=>{MoneyReport.setPeriod("custom");report();});$("search").addEventListener("input",history);
+   $("categoryFirstBackup").addEventListener("click",async()=>{try{const saved=await req(db.transaction("app").objectStore("app").get(categoryBackupKey));if(!saved)throw Error("Chưa có bản sao danh mục trước Cloud.");exportFile("SmartMoney-categories-before-cloud.json",JSON.stringify({format:"smart-money-category-sidecar-v1",data:MoneyCategorySync.canonical(saved.data)},null,2),"application/json");}catch(e){reportError(e);}});
    $("fullBackup").addEventListener("click",async()=>{if(busy||templateBusy)return;try{const b=await fullBackupTransaction();exportFile("SmartMoney-full-"+new Date().toISOString().slice(0,10)+".json",JSON.stringify(b,null,2),"application/json");}catch(e){reportError(e);}});
    $("fullRestore").addEventListener("change",async e=>{
     const f=e.target.files[0];e.target.value="";if(!f||busy||templateBusy)return;busy=true;templateBusy=true;preview();templateButtons();
@@ -160,7 +189,7 @@
      const B=window.MoneyCategoryBackup,incoming=B.validate(JSON.parse(await f.text())),local=await fullBackupTransaction(),plan=B.merge(local,incoming);
      if(!confirm("Nhập gộp "+incoming.state.rows.length+" giao dịch, "+incoming.catalog.length+" danh mục và "+(incoming.templates.length+incoming.customTemplates.length)+" mẫu? "+plan.attached+" giao dịch hiện có sẽ nhận liên kết danh mục từ tệp. Không ghi đè nội dung khác nhau. Nếu đã bật Cloud, giao dịch và mẫu thường có thể đồng bộ sau khi nhập."))return;
      const result=await fullBackupTransaction(incoming,local);state=result.state;catalog=result.catalog;links=result.links;categoryPrefs=result.prefs;templates=[...result.templates,...result.customTemplates];renderTemplates();reset();toast("Đã nhập gộp bản sao đầy đủ.");
-     window.dispatchEvent(new Event("money-local-change"));window.dispatchEvent(new Event("money-template-change"));
+     window.dispatchEvent(new Event("money-local-change"));window.dispatchEvent(new Event("money-template-change"));window.dispatchEvent(new Event("money-category-change"));
     }catch(e){reportError(e);}finally{busy=false;templateBusy=false;preview();templateButtons();if(cloudRefresh)refreshCloudView();}
    });
    $("backup").addEventListener("click",async()=>{try{state=await read();exportFile("SmartMoney-"+new Date().toISOString().slice(0,10)+".json",JSON.stringify(state,null,2),"application/json");}catch(e){reportError(e);}});

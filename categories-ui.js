@@ -23,7 +23,7 @@ const MoneyCategoryUI=(function(K){
    $("categoryEmpty").hidden=rows.length>0;
   }
   async function refresh(){if(busy)return;lock(true);try{rows=await store(db);onCatalog(rows);reset();}catch(e){notify(e.message,true);}finally{lock(false);render();}}
-  async function mutate(op){if(busy)return;lock(true);try{rows=await store(db,op,rows);onCatalog(rows);reset();notify("Đã lưu danh mục trên thiết bị.");}catch(e){notify(e.message,true);}finally{lock(false);render();}}
+  async function mutate(op){if(busy)return;lock(true);try{rows=await store(db,op,rows);onCatalog(rows,true);reset();notify("Đã lưu danh mục trên thiết bị.");}catch(e){notify(e.message,true);}finally{lock(false);render();}}
   form.addEventListener("submit",e=>{e.preventDefault();if(busy)return;const row={id:editing?.id||"custom:"+crypto.randomUUID(),type:$("categoryType").value,name:$("categoryName").value.trim(),color:$("categoryColor").value,icon:$("categoryIcon").value,archived:editing?.archived??false};mutate(editing?{kind:"update",expected:editing,row}:{kind:"add",row});});
   $("categoryCancel").addEventListener("click",reset);$("categoryRefresh").addEventListener("click",refresh);panel.addEventListener("toggle",()=>{if(panel.open)refresh();});
   return {refresh};
