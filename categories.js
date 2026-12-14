@@ -35,9 +35,25 @@ const MoneyCategories=(function(C){
  function bind(row,category){const c=validate([category])[0];if(c.archived||row.type!==c.type||row.category!==fallback(c.type))throw Error("Không thể gán danh mục.");return {rowId:row.id,categoryId:c.id,fingerprint:fingerprint(row)};}
  function resolve(row,link,catalog){
   if(!link)return {status:"builtin",name:row.category};
-  const c=validate(catalog).find(x=>x.id===link.categoryId);
+  return resolveWith(row,link,validate(catalog).find(x=>x.id===link.categoryId));
+ }
+ function resolveWith(row,link,c){
+  if(!link)return {status:"builtin",name:row.category};
   if(!c||link.rowId!==row.id||c.type!==row.type||row.category!==fallback(c.type)||link.fingerprint!==fingerprint(row))return {status:"review",name:row.category};
   return {status:"custom",id:c.id,name:c.name,color:c.color,icon:c.icon,archived:c.archived};
+ }
+ // Build one validated index per projection; no ledger mutation.
+ function classifier(catalog,links){
+  const cats=new Map(validate(catalog).map(c=>[c.id,c])),byRow=new Map(validateLinks(links).map(l=>[l.rowId,l]));
+  return row=>{
+   const link=byRow.get(row.id),x=resolveWith(row,link,link?cats.get(link.categoryId):null);
+   return {...x,key:x.status==="custom"?x.id:x.status+":"+row.type+":"+row.category,
+    name:x.name+(x.status==="review"?" · Cần kiểm tra danh mục":"")};
+  };
+ }
+ function csv(state,catalog,links){
+  const classify=classifier(catalog,links);
+  return C.csv(C.validate(state).rows.map(r=>({...r,category:classify(r).name})));
  }
  const linkKey="custom-category-links-v1";
  function validateLinks(rows){
@@ -75,6 +91,6 @@ const MoneyCategories=(function(C){
   if(nextLink)out.push(nextLink);
   return {state:next,links:validateLinks(out)};
  }
- return {key,linkKey,colors,icons,fallback,validate,apply,fingerprint,bind,resolve,validateLinks,applyAssignment};
+ return {key,linkKey,colors,icons,fallback,validate,apply,fingerprint,bind,resolve,validateLinks,applyAssignment,classifier,csv};
 })(typeof module!=="undefined"?require("./core.js"):MoneyCore);
 if(typeof module!=="undefined")module.exports=MoneyCategories;

@@ -41,3 +41,13 @@ assert.deepEqual(K.applyAssignment(saved.state,saved.links,[a],{kind:"delete",id
 assert.deepEqual(K.applyAssignment(saved.state,saved.links,[a],{kind:"merge",state:C.initial()}).links,saved.links);
 assert.throws(()=>K.validateLinks([link,link]));assert.throws(()=>K.validateLinks([{...link,fingerprint:"[]"}]));
 console.log("PASS atomic assignment rules, stale expected link, archived edit, old-client review, deletion and legacy merge");
+
+const classify=K.classifier([renamed],[link]);
+assert.equal(classify(row).key,a.id);assert.equal(classify(row).name,"Trips");
+assert.equal(classify({...row,amount:2}).status,"review");
+assert.notEqual(classify({...row,id:"other"}).key,classify({...row,amount:2}).key);
+assert.match(K.csv(state,[renamed],[link]),/"Trips"/);
+assert.match(K.csv(oldEdit,[renamed],[link]),/Cần kiểm tra danh mục/);
+assert.match(K.csv(state,[{...a,name:"=1+1"}],[link]),/"'=1\+1"/);
+assert.deepEqual(state,C.apply(C.initial(),{kind:"save",row}));
+console.log("PASS classification index, stable report ID, CSV labels and formula escaping");
