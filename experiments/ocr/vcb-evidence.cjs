@@ -33,9 +33,10 @@ function makeEvidence(P){
  // Parse each receipt separately, never promote a value from only one pass.
  const receiptRow=s=>P.parseReceipt(String(s??"")).rows[0];
  const receiptId=s=>one([...fold(s).matchAll(/(?:^|\n)ma giao dich\s*:?\s*(\d{11})(?=\s|$)/g)].map(x=>x[1]));
+ const negativeStatus=s=>/\bgiao dich\s+(?:khong thanh cong|that bai|dang xu ly|cho xu ly|da huy|bi huy|chua thanh cong|khong hoan tat)\b/.test(fold(s));
  const status=s=>{
   const a=fold(s);
-  if(/\bgiao dich\s+(?:khong thanh cong|that bai|dang xu ly|cho xu ly|da huy|bi huy|chua thanh cong|khong hoan tat)\b/.test(a))return null;
+  if(negativeStatus(a))return null;
   return lines(a).filter(x=>/^giao dich thanh cong!?$/.test(x)).length===1?"success":null;
  };
  function receipt(input){
@@ -68,6 +69,24 @@ function makeEvidence(P){
    statusFull:full.map(status),statusHeadline:head.map(status),statusTargeted:states.map(status)
   };
  }
- return {history,receipt,receiptProbeValues};
+ // Separate review suggestions from strict evidence; never use these as dedup keys.
+ function receiptReview(input,strict=receipt(input)){
+  const v=receiptProbeValues(input);
+  const result={amount:null,direction:null,bankId:null,bankIdOptions:[],when:null,reference:null,status:null,requiresReview:true,identitySupported:false};
+  const statuses=[...group(input,"full"),...group(input,"headline"),...group(input,"targetedStatus")];
+  const both=(a,val)=>a.length===2&&a.every(x=>x===val);
+  if(input.clipped||statuses.some(negativeStatus))return result;
+  if(!both(v.statusHeadline,"success")||!both(v.statusTargeted,"success"))return result;
+  result.status="success";
+  const candidate=v.amountHeadline[0];
+  const known=[...v.amountFull,...v.amountHeadline,...v.amountTargeted].filter(x=>x!==null&&x!==undefined);
+  if(Number.isSafeInteger(candidate)&&candidate>0&&both(v.amountHeadline,candidate)&&known.every(x=>x===candidate))result.amount=candidate;
+  if(both(v.directionTargeted,"out")&&v.directionFull.filter(x=>x!==null&&x!==undefined).every(x=>x==="out"))result.direction="out";
+  result.when=strict.when;
+  result.bankId=strict.bankId;
+  result.bankIdOptions=[...new Set([...v.bankIdFull,...v.bankIdLabelled,...v.bankIdNumeric].filter(Boolean))].sort();
+  return result;
+ }
+ return {history,receipt,receiptProbeValues,receiptReview};
 }
 module.exports=makeEvidence;

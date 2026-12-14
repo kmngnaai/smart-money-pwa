@@ -66,6 +66,17 @@ function receiptPassScores(expected,actual,reads){
 function outside(p){const r=fs.realpathSync(p),rel=path.relative(root,r);assert.ok(rel===".."||rel.startsWith(".."+path.sep)||path.isAbsolute(rel),"Private files must be outside checkout");return r;}
 function sha(p){return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");}
 function deadline(p,ms){let timer;return Promise.race([p,new Promise((_,bad)=>{timer=setTimeout(()=>bad(Error("Timeout")),ms);})]).finally(()=>clearTimeout(timer));}
+function scanIndices(inputs,scope){
+ assert.ok(["all","receipt"].includes(scope),"Invalid benchmark scope");
+ const indices=inputs.map((_,i)=>i).filter(i=>scope==="all"||inputs[i].kind==="receipt");
+ if(scope==="receipt")assert.equal(indices.length,1,"Expected one receipt");
+ return indices;
+}
+function receiptReviewScores(expected,actual){
+ const view=actual.map(row=>row.reviewFields||{});
+ const report=diagnose(expected,view);
+ return {fieldsStatus:report.fieldsStatus,scoredByPosition:report.scoredByPosition,optionCount:actual.reduce((n,row)=>n+(row.reviewFields?.bankIdOptions?.length||0),0)};
+}
 async function run(){
  let stage="preflight",server,browser;
  try{
@@ -114,8 +125,9 @@ async function run(){
   const startupMs=await deadline(page.evaluate(async()=>{
    const t=performance.now();window.privateWorker=await Tesseract.createWorker(["vie","eng"],1,{workerPath:location.origin+"/worker.min.js",corePath:location.origin+"/core",langPath:location.origin+"/lang",workerBlobURL:false,cacheMethod:"none",gzip:true});return Math.round(performance.now()-t);
   }),120000);
+  const scope=process.env.SM_BENCH_SCOPE||"all",indices=scanIndices(inputs,scope);
   const results=[];
-  for(let round=0;round<2;round++)for(let index=0;index<inputs.length;index++){
+  for(let round=0;round<2;round++)for(const index of indices){
    stage="scan-"+(index+1);
    const x=inputs[index];
    // Playwright passes bytes directly to the local page; no image HTTP endpoint.
@@ -125,15 +137,15 @@ async function run(){
     return {ms:Math.round(performance.now()-t),rows:result.rows,warnings:result.warnings,reads,receiptReads};
    },{base64:fs.readFileSync(x.file).toString("base64"),mime:x.mime,kind:x.kind}),240000);
    const metrics=x.expected?score(x.expected,r.rows):null;
-   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length,diagnostics:diagnose(x.expected,r.rows),...(x.kind==="history"?{amountPassScores:amountPassScores(x.expected,r.rows,r.reads)}:{receiptPassScores:receiptPassScores(x.expected,r.rows,r.receiptReads)})});
+   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length,diagnostics:diagnose(x.expected,r.rows),...(x.kind==="history"?{amountPassScores:amountPassScores(x.expected,r.rows,r.reads)}:{receiptPassScores:receiptPassScores(x.expected,r.rows,r.receiptReads),receiptReviewScores:receiptReviewScores(x.expected,r.rows)})});
   }
   stage="privacy-gate";
   await deadline(page.evaluate(()=>window.privateWorker.terminate()),15000);
   assert.equal(external+rejected+pageErrors,0,"Privacy or runtime gate failure");
   // Aggregate only: no paths, account details, image hashes, OCR text, amounts, dates or IDs.
-  console.log(JSON.stringify({engine,variant,modelHashes,startupMs,externalRequests:external,rejectedRequests:rejected,pageErrors,results,acceptance:"MEASUREMENT_ONLY_NO_DEDUP"},null,2));
+  console.log(JSON.stringify({engine,variant,scope,modelHashes,startupMs,externalRequests:external,rejectedRequests:rejected,pageErrors,results,acceptance:"MEASUREMENT_ONLY_NO_DEDUP"},null,2));
  }catch(e){console.error("PRIVATE_BENCHMARK_BLOCKED stage="+stage+" (no private exception detail printed)");process.exitCode=1;}
  finally{if(browser)await browser.close();if(server?.listening)await new Promise(ok=>server.close(ok));}
 }
-module.exports={score,diagnose,amountPassScores,receiptPassScores};
+module.exports={score,diagnose,amountPassScores,receiptPassScores,scanIndices,receiptReviewScores};
 if(require.main===module)run();

@@ -35,3 +35,20 @@ assert.deepEqual(E.receipt(probeInput),E.receipt(receipt));
 assert.deepEqual(E.receiptProbeValues({...probeInput,targetedAmount:["125,000","125,000 VND -"],targetedRecipient:["Unknown","Unknown"]}).amountTargeted,[null,null]);
 assert.deepEqual(E.receiptProbeValues({...probeInput,targetedRecipient:["Unknown","Unknown"]}).directionTargeted,[null,null]);
 console.log("PASS receipt diagnostic candidates do not affect acceptance");
+
+const goodStatus=["Giao dich thanh cong!","Giao dich thanh cong!"];
+const realPattern={...probeInput,full:[full.replace("125,000 VND",""),full.replace("125,000 VND","")],id:["Ma giao dich 90000000004","Ma giao dich 90000000004"],numericId:["90000000003","90000000004"],targetedAmount:["",""],targetedStatus:goodStatus};
+const strict=E.receipt(realPattern),review=E.receiptReview(realPattern,strict);
+assert.equal(strict.amount,null);assert.equal(strict.identitySupported,false);assert.equal(review.amount,125000);assert.equal(review.direction,"out");assert.equal(review.bankId,null);assert.deepEqual(review.bankIdOptions,["90000000003","90000000004"]);assert.equal(review.identitySupported,false);assert.equal(review.requiresReview,true);
+assert.equal(E.receiptReview({...realPattern,full:[full.replace("125,000","126,000"),full]}).amount,null);
+assert.equal(E.receiptReview({...realPattern,targetedAmount:["126,000 VND",""]}).amount,null);
+assert.equal(E.receiptReview({...realPattern,headline:[headline,headline.replace("125,000","126,000")]}).amount,null);
+for(const text of ["Giao dich dang xu ly","Giao dich khong thanh cong","Giao dich that bai"]){
+ const v=E.receiptReview({...realPattern,full:[full+"\n"+text,full]});
+ assert.equal(v.amount,null);assert.equal(v.direction,null);assert.equal(v.bankId,null);assert.equal(v.status,null);
+}
+assert.equal(E.receiptReview({...realPattern,targetedStatus:["",""]}).amount,null);
+assert.equal(E.receiptReview({...realPattern,clipped:true}).amount,null);
+assert.equal(E.receiptReview({...realPattern,targetedRecipient:["",""]}).direction,null);
+assert.deepEqual(E.receipt(realPattern),strict);
+console.log("PASS receipt review suggestions isolated from strict identity and amount gate");

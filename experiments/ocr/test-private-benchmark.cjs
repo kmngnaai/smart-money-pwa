@@ -1,5 +1,5 @@
 "use strict";
-const assert=require("node:assert/strict"),{score,diagnose,amountPassScores,receiptPassScores}=require("./private-benchmark.cjs");
+const assert=require("node:assert/strict"),{score,diagnose,amountPassScores,receiptPassScores,scanIndices,receiptReviewScores}=require("./private-benchmark.cjs");
 const a=[{amount:125000,direction:"out",bankId:"90000000001",date:"2026-02-01",time:"09:10:11"},{amount:730000,reference:null}];
 const b=[{amount:125000,direction:"out",bankId:"90000000002",when:{date:"2026-02-01",time:"09:10:11"}},{amount:730000}];
 const r=score(a,b);assert.equal(r.sameCount,true);assert.deepEqual(r.metrics.amount,{expected:2,compared:2,exact:2});assert.deepEqual(r.metrics.bankId,{expected:1,compared:1,exact:0});assert.deepEqual(r.metrics.reference,{expected:0,compared:0,exact:0});assert.equal(r.metrics.date.exact,1);
@@ -28,3 +28,9 @@ assert.deepEqual(rs.amountTargeted,["exact","wrong"]);assert.deepEqual(rs.bankId
 assert.ok(!JSON.stringify(rs).includes("125000")&&!JSON.stringify(rs).includes("90000000001")&&!JSON.stringify(rs).includes("private-text"));
 assert.deepEqual(receiptPassScores([{amount:125000}],[],{}).amountTargeted,["uncompared","uncompared"]);
 console.log("PASS receipt per-pass privacy-safe diagnostic status");
+
+const inputs=[{kind:"history"},{kind:"receipt"},{kind:"history"}];
+assert.deepEqual(scanIndices(inputs,"all"),[0,1,2]);assert.deepEqual(scanIndices(inputs,"receipt"),[1]);assert.throws(()=>scanIndices(inputs,"wrong"));assert.throws(()=>scanIndices([],"receipt"));
+const reviewScore=receiptReviewScores([{amount:125000,bankId:"90000000001"}],[{reviewFields:{amount:125000,bankId:null,bankIdOptions:["90000000001","90000000002"]}}]);
+assert.equal(reviewScore.fieldsStatus.amount.exact,1);assert.equal(reviewScore.fieldsStatus.bankId.missing,1);assert.equal(reviewScore.optionCount,2);assert.ok(!JSON.stringify(reviewScore).includes("90000000001")&&!JSON.stringify(reviewScore).includes("125000"));
+console.log("PASS receipt-only selection and aggregate review scoring");

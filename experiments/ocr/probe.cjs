@@ -101,6 +101,7 @@ const server=http.createServer((req,res)=>{
   assert.ok(history.rows.every(r=>r.identitySupported&&r.requiresReview),"History evidence gate: "+JSON.stringify(history.rows.map(r=>r.issues)));
   assert.equal(receipt.rows.length,1);
   const r=receipt.rows[0];assert.equal(r.amount,125000,"Receipt exact amount");assert.equal(r.bankId,"90000000003","Receipt exact ID");assert.equal(r.when?.date,"2026-02-08");assert.equal(r.direction,"out");assert.ok(r.identitySupported&&r.requiresReview,"Receipt gate: "+JSON.stringify(r.issues));
+  assert.ok(r.reviewFields&&r.reviewFields.requiresReview&&r.reviewFields.identitySupported===false,"Review suggestions must not assert identity");
   console.log("PASS synthetic PNG decode -> layout -> local OCR -> parser/evidence (history + receipt, review only)");
   assert.deepEqual(external,[],"External browser requests");
   assert.deepEqual(unexpected,[],"Unexpected local requests");

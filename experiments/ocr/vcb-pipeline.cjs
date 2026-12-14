@@ -68,6 +68,7 @@ function makePipeline(L,E,{onEvidence=null,receiptProbe=false}={}){
    input.targetedRecipient=await pair(c,box(.055,.392,.94,.445),worker,7,{pad:24});
    input.targetedTransfer=await pair(c,box(.055,.758,.94,.822),worker,6,{pad:24});
   }
+  if(receiptProbe)result.reviewFields=E.receiptReview(input,result);
   if(onEvidence)onEvidence("receipt",input,result);
   return {kind:"receipt",rows:[result],warnings:[]};
  }
