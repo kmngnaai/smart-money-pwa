@@ -26,3 +26,18 @@ assert.deepEqual(C.apply(state,{kind:"delete",id:row.id}).rows,[]);
 assert.deepEqual(C.validate(JSON.parse(JSON.stringify(state))),state);
 assert.equal(C.totals(state.rows,"2026-01").expense,12345);
 console.log("PASS V1.4 foundation: legacy rejection/field stripping, stable IDs, archive, reorder, old edits HOLD, ledger unchanged");
+
+const saved=K.applyAssignment(C.initial(),[],[a],{kind:"save",row,customId:a.id,categoryConfirmed:true});
+assert.deepEqual(saved.state,state);assert.deepEqual(saved.links,[link]);
+const updated={...row,amount:20000};
+const edited=K.applyAssignment(saved.state,saved.links,[archived],{kind:"save",row:updated,edit:true,expected:row,expectedLink:link,customId:a.id,categoryConfirmed:true});
+assert.equal(K.resolve(updated,edited.links[0],[archived]).status,"custom");
+assert.throws(()=>K.applyAssignment(saved.state,saved.links,[a],{kind:"save",row:updated,edit:true,expected:row,expectedLink:null,customId:a.id}));
+assert.throws(()=>K.applyAssignment(oldEdit,saved.links,[a],{kind:"save",row:updated,edit:true,expected:oldEdit.rows[0],expectedLink:link,customId:a.id,categoryConfirmed:false}));
+assert.throws(()=>K.applyAssignment(C.initial(),[],[archived],{kind:"save",row,customId:a.id}));
+const resolved=K.applyAssignment(oldEdit,saved.links,[a],{kind:"save",row:updated,edit:true,expected:oldEdit.rows[0],expectedLink:link,categoryConfirmed:true});
+assert.deepEqual(resolved.links,[]);assert.equal(resolved.state.rows[0].amount,20000);
+assert.deepEqual(K.applyAssignment(saved.state,saved.links,[a],{kind:"delete",id:row.id,expected:row,expectedLink:link}).links,[]);
+assert.deepEqual(K.applyAssignment(saved.state,saved.links,[a],{kind:"merge",state:C.initial()}).links,saved.links);
+assert.throws(()=>K.validateLinks([link,link]));assert.throws(()=>K.validateLinks([{...link,fingerprint:"[]"}]));
+console.log("PASS atomic assignment rules, stale expected link, archived edit, old-client review, deletion and legacy merge");

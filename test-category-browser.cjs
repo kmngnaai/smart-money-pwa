@@ -24,6 +24,25 @@ async function main(){
   await stale.locator("#categoryRefresh").click();await record(stale,"Synthetic trips").getByRole("button",{name:"Ẩn",exact:true}).waitFor();assert.equal(await stale.locator(".category-record").count(),2);
   await stale.locator("#categoryName").fill("synthetic books");await stale.locator("#categorySave").click();await stale.waitForFunction(()=>document.getElementById("toast").textContent.includes("Trùng"));assert.equal(await stale.locator(".category-record").count(),2);
   assert.deepEqual(await snap(q),before);assert.equal(external,0);console.log("PASS catalog add, color/icon, reorder, rename stable ID, archive, reload, stale-tab and duplicate rejection, ledger unchanged");
+  const tab=(p,t)=>p.locator('[data-tab="'+t+'"]').click();
+  const rowCount=(p,n)=>p.waitForFunction(async n=>(await window.MoneySyncStore.snapshot()).state.rows.length===n,n);
+  await tab(q,"entry");await q.locator("#categories").getByRole("button",{name:"Synthetic trips",exact:true}).click();await q.locator("#amount").fill("12k");await q.locator("#save").click();await rowCount(q,1);
+  const saved=(await snap(q)).state.rows[0];assert.equal(saved.category,"Khác");assert.equal(saved.amount,12000);assert.equal(Object.keys(saved).length,7);
+  await tab(q,"history");await q.locator(".record").filter({hasText:"Synthetic trips"}).waitFor();
+  await tab(q,"settings");await record(q,"Synthetic trips").getByRole("button",{name:"Sửa",exact:true}).click();await q.locator("#categoryName").fill("Synthetic renamed");await q.locator("#categorySave").click();await record(q,"Synthetic renamed").waitFor();
+  await record(q,"Synthetic renamed").getByRole("button",{name:"Ẩn",exact:true}).click();await record(q,"Đã ẩn").waitFor();
+  await tab(q,"history");await q.locator(".record").filter({hasText:"Synthetic renamed"}).waitFor();await q.locator(".record").getByRole("button",{name:"Sửa"}).click();
+  assert.equal(await q.locator("#categories").getByRole("button",{name:"Synthetic renamed (đã ẩn)"}).getAttribute("aria-pressed"),"true");
+  await q.locator("#amount").fill("13k");await q.locator("#save").click();await q.waitForFunction(async()=> (await window.MoneySyncStore.snapshot()).state.rows[0].amount===13000);
+  await tab(q,"history");await q.locator(".record").filter({hasText:"Synthetic renamed"}).waitFor();
+  // Simulate an old schema-1 client editing only the ledger, not the sidecar.
+  await q.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open("smart-money-pwa-v1",1);r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,t=db.transaction("app","readwrite"),o=t.objectStore("app"),a=o.get("state");a.onsuccess=()=>{const s=a.result,row={...s.rows[0],amount:14000};o.put(MoneyCore.apply(s,{kind:"save",edit:true,row}),"state");};t.oncomplete=()=>{db.close();resolve();};t.onabort=()=>reject(t.error);};}));
+  await q.reload();await q.waitForFunction(()=>window.MoneySyncStore?.ready());await tab(q,"history");await q.locator(".record").filter({hasText:"Cần kiểm tra danh mục"}).waitFor();await q.locator(".record").getByRole("button",{name:"Sửa"}).click();assert.equal(await q.locator("#save").isDisabled(),true);
+  await q.locator("#categories").getByRole("button",{name:"Khác",exact:true}).click();assert.equal(await q.locator("#save").isEnabled(),true);await q.locator("#save").click();await q.waitForFunction(()=>document.getElementById("amount").value==="");await tab(q,"history");assert.equal(await q.locator(".record").filter({hasText:"Cần kiểm tra danh mục"}).count(),0);
+  await tab(q,"entry");await q.locator("#categories").getByRole("button",{name:"Synthetic books",exact:true}).click();await q.locator("#amount").fill("5k");await q.locator("#save").click();await rowCount(q,2);await tab(q,"history");
+  q.on("dialog",d=>d.accept());await q.locator(".record").filter({hasText:"Synthetic books"}).getByRole("button",{name:"Xóa"}).click();await rowCount(q,1);
+  const finalLinks=await q.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open("smart-money-pwa-v1",1);r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,t=db.transaction("app"),a=t.objectStore("app").get("custom-category-links-v1");t.oncomplete=()=>{db.close();resolve(a.result);};t.onabort=()=>reject(t.error);};}));
+  assert.deepEqual(finalLinks,[]);assert.equal((await snap(q)).state.rows[0].id,saved.id);assert.equal((await snap(q)).state.rows[0].amount,14000);assert.equal(external,0);console.log("PASS custom assignment, rename/archive history, old-client edit review, explicit reclassification and atomic deletion");
  }finally{await ct.close();await browser.close();server.close();}
 }
 main().catch(e=>{console.error(e);server.close();process.exitCode=1;});

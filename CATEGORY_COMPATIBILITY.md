@@ -14,3 +14,5 @@ Next gates before runtime release:
 - No V1.5 work until user asks after V1.4.
 
 P1a candidate: catalog management UI + separate IndexedDB key, whole-catalog optimistic compare in readwrite transaction. No assignment yet; do not merge until P1b/P2 local integration is usable. Browser test checks stable ID, archive/reorder/reload and stale tab rejection. P0 UI remains production baseline.
+
+P1b candidate: ledger state and assignment updated in the same readwrite transaction; expected row and expected link compare; archived category can be retained on an existing exact assignment, not newly assigned. History uses stable ID, stale links require explicit category choice before save. Legacy state and Cloud payload remain schema 1. Custom template save blocked pending P2; report explicitly warns fallback grouping; category preference, backup, CSV and Cloud metadata pending. Do not merge this candidate until P2 gates pass. Exact-row fingerprints cannot detect an old client changing a row and then restoring every field exactly; this is a known compatibility limitation.

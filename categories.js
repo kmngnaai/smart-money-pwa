@@ -1,5 +1,5 @@
 "use strict";
-// V1.4 foundation only. No ledger mutation, UI, or Cloud transport.
+// V1.4 catalog and exact-row assignment rules. No Cloud transport.
 const MoneyCategories=(function(C){
  const key="custom-categories-v1",colors=["#2563eb","#f59e0b","#8b5cf6","#e85d75","#0891b2","#22a06b","#ea7835","#64748b"],icons=["tag","food","coffee","shopping","car","home","health","family","gift","work","money","other"];
  const fallback=t=>t==="Chi"?"Khác":t==="Thu"?"Thu khác":null;
@@ -39,6 +39,42 @@ const MoneyCategories=(function(C){
   if(!c||link.rowId!==row.id||c.type!==row.type||row.category!==fallback(c.type)||link.fingerprint!==fingerprint(row))return {status:"review",name:row.category};
   return {status:"custom",id:c.id,name:c.name,color:c.color,icon:c.icon,archived:c.archived};
  }
- return {key,colors,icons,fallback,validate,apply,fingerprint,bind,resolve};
+ const linkKey="custom-category-links-v1";
+ function validateLinks(rows){
+  if(!Array.isArray(rows))throw Error("Liên kết danh mục không hợp lệ.");
+  const seen=new Set();
+  return rows.map(r=>{
+   if(!r||typeof r.rowId!=="string"||typeof r.categoryId!=="string"||!/^custom:[a-zA-Z0-9_-]{1,100}$/.test(r.categoryId)||typeof r.fingerprint!=="string"||seen.has(r.rowId))throw Error("Liên kết danh mục sai hoặc trùng.");
+   let a;try{a=JSON.parse(r.fingerprint);}catch(e){throw Error("Dấu giao dịch không hợp lệ.");}
+   if(!Array.isArray(a)||a.length!==7)throw Error("Dấu giao dịch không hợp lệ.");
+   const [id,type,amount,category,payment,note,date]=a;
+   if(id!==r.rowId||category!==fallback(type)||fingerprint({id,type,amount,category,payment,note,date})!==r.fingerprint)throw Error("Dấu giao dịch không hợp lệ.");
+   seen.add(id);return {rowId:id,categoryId:r.categoryId,fingerprint:r.fingerprint};
+  });
+ }
+ function applyAssignment(state,links,catalog,op){
+  const rows=validateLinks(links),cats=validate(catalog),current=C.validate(state);
+  if(op.kind==="merge")return {state:C.apply(current,op),links:rows};
+  if(!["save","delete"].includes(op.kind))throw Error("Thao tác liên kết không hợp lệ.");
+  const id=op.kind==="save"?op.row.id:op.id,old=current.rows.find(r=>r.id===id),link=rows.find(r=>r.rowId===id)??null;
+  if(op.expected&&JSON.stringify(old)!==JSON.stringify(op.expected))throw Error("Giao dịch đã thay đổi; mở lại lịch sử trước khi sửa hoặc xóa.");
+  if((op.edit||op.kind==="delete")&&JSON.stringify(link)!==JSON.stringify(op.expectedLink??null))throw Error("Danh mục giao dịch đã thay đổi; mở lại lịch sử.");
+  if(op.kind==="save"&&!op.edit&&link)throw Error("ID giao dịch có liên kết cũ; không ghi đè.");
+  let nextLink=null;
+  if(op.kind==="save"){
+   const resolved=old?resolve(old,link,cats):null;
+   if(resolved?.status==="review"&&!op.categoryConfirmed)throw Error("Cần xác nhận lại danh mục trước khi lưu.");
+   if(op.customId){
+    const c=cats.find(x=>x.id===op.customId);
+    if(!c||c.type!==op.row.type||op.row.category!==fallback(c.type))throw Error("Danh mục không còn hợp lệ; chọn lại.");
+    if(c.archived&&!(op.edit&&resolved?.status==="custom"&&resolved.id===c.id))throw Error("Danh mục đã ẩn; chọn lại.");
+    nextLink=bind(op.row,{...c,archived:false});
+   }
+  }
+  const next=C.apply(current,op),out=rows.filter(r=>r.rowId!==id);
+  if(nextLink)out.push(nextLink);
+  return {state:next,links:validateLinks(out)};
+ }
+ return {key,linkKey,colors,icons,fallback,validate,apply,fingerprint,bind,resolve,validateLinks,applyAssignment};
 })(typeof module!=="undefined"?require("./core.js"):MoneyCore);
 if(typeof module!=="undefined")module.exports=MoneyCategories;

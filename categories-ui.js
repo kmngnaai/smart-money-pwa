@@ -6,7 +6,7 @@ const MoneyCategoryUI=(function(K){
   t.oncomplete=()=>resolve(next);t.onabort=()=>reject(err||t.error||Error("Không lưu được danh mục."));t.onerror=()=>{};
   r.onsuccess=()=>{try{const current=K.validate(r.result??[]);if(op&&JSON.stringify(current)!==JSON.stringify(expected))throw Error("Danh mục đã thay đổi ở cửa sổ khác. Tải lại trước khi sửa.");next=op?K.apply(current,op):current;if(op)o.put(next,K.key);}catch(e){err=e;t.abort();}};
  });}
- function mount(doc,db,notify){
+ function mount(doc,db,notify,onCatalog=()=>{}){
   const $=id=>doc.getElementById(id),panel=$("categoryPanel"),form=$("categoryForm"),list=$("categoryList"),icons={tag:"🏷️",food:"🍜",coffee:"☕",shopping:"🛍️",car:"🚗",home:"🏠",health:"✚",family:"👪",gift:"🎁",work:"💼",money:"💰",other:"•"};
   let rows=[],editing=null,busy=false;
   const opt=(label,value)=>{const x=doc.createElement("option");x.textContent=label;x.value=value;return x;};
@@ -22,8 +22,8 @@ const MoneyCategoryUI=(function(K){
    actions.append(btn("Sửa",()=>{editing=r;$("categoryName").value=r.name;$("categoryType").value=r.type;$("categoryColor").value=r.color;$("categoryIcon").value=r.icon;$("categoryType").disabled=true;$("categorySave").textContent="Lưu thay đổi";$("categoryCancel").hidden=false;}),btn(r.archived?"Hiện lại":"Ẩn",()=>mutate({kind:"update",expected:r,row:{...r,archived:!r.archived}})),up,down);item.append(title,actions);list.append(item);}
    $("categoryEmpty").hidden=rows.length>0;
   }
-  async function refresh(){if(busy)return;lock(true);try{rows=await store(db);reset();}catch(e){notify(e.message,true);}finally{lock(false);render();}}
-  async function mutate(op){if(busy)return;lock(true);try{rows=await store(db,op,rows);reset();notify("Đã lưu danh mục trên thiết bị.");}catch(e){notify(e.message,true);}finally{lock(false);render();}}
+  async function refresh(){if(busy)return;lock(true);try{rows=await store(db);onCatalog(rows);reset();}catch(e){notify(e.message,true);}finally{lock(false);render();}}
+  async function mutate(op){if(busy)return;lock(true);try{rows=await store(db,op,rows);onCatalog(rows);reset();notify("Đã lưu danh mục trên thiết bị.");}catch(e){notify(e.message,true);}finally{lock(false);render();}}
   form.addEventListener("submit",e=>{e.preventDefault();if(busy)return;const row={id:editing?.id||"custom:"+crypto.randomUUID(),type:$("categoryType").value,name:$("categoryName").value.trim(),color:$("categoryColor").value,icon:$("categoryIcon").value,archived:editing?.archived??false};mutate(editing?{kind:"update",expected:editing,row}:{kind:"add",row});});
   $("categoryCancel").addEventListener("click",reset);$("categoryRefresh").addEventListener("click",refresh);panel.addEventListener("toggle",()=>{if(panel.open)refresh();});
   return {refresh};
