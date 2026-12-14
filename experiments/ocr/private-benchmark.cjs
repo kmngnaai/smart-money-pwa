@@ -13,6 +13,26 @@ function score(expected,actual){
  }
  return {sameCount,metrics};
 }
+// Diagnostics contain counts only; never expose actual/expected values or raw OCR.
+const issueCodes=new Set(["BANK_ID","DATE","REFERENCE","AMOUNT","NUMERIC_ID","SUCCESS","DIRECTION"].flatMap(x=>[x+"_CONFLICT",x+"_UNCONFIRMED"]).concat(["EDGE_OR_CROPPED","AMBIGUOUS_LAYOUT","MISSING_EVIDENCE_GROUP"]));
+function diagnose(expected,actual){
+ const issues={},fieldsStatus=Object.fromEntries(fields.map(k=>[k,{missing:0,wrong:0,exact:0,uncompared:0}]));
+ for(const row of actual)for(const code of new Set(row.issues??[])){
+  const safe=issueCodes.has(code)?code:"OTHER";
+  issues[safe]=(issues[safe]??0)+1;
+ }
+ const sameCount=Array.isArray(expected)&&expected.length===actual.length;
+ if(Array.isArray(expected))for(let i=0;i<expected.length;i++)for(const k of fields){
+  if(!Object.hasOwn(expected[i],k)||expected[i][k]===null)continue;
+  const m=fieldsStatus[k];
+  if(!sameCount){m.uncompared++;continue;}
+  const a=k==="date"||k==="time"?actual[i].when?.[k]:actual[i][k];
+  if(a===null||a===undefined||a==="")m.missing++;
+  else if(a===expected[i][k])m.exact++;
+  else m.wrong++;
+ }
+ return {issues,fieldsStatus,scoredByPosition:sameCount};
+}
 function outside(p){const r=fs.realpathSync(p),rel=path.relative(root,r);assert.ok(rel===".."||rel.startsWith(".."+path.sep)||path.isAbsolute(rel),"Private files must be outside checkout");return r;}
 function sha(p){return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");}
 function deadline(p,ms){let timer;return Promise.race([p,new Promise((_,bad)=>{timer=setTimeout(()=>bad(Error("Timeout")),ms);})]).finally(()=>clearTimeout(timer));}
@@ -75,7 +95,7 @@ async function run(){
     return {ms:Math.round(performance.now()-t),rows:result.rows,warnings:result.warnings};
    },{base64:fs.readFileSync(x.file).toString("base64"),mime:x.mime,kind:x.kind}),240000);
    const metrics=x.expected?score(x.expected,r.rows):null;
-   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length});
+   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length,diagnostics:diagnose(x.expected,r.rows)});
   }
   stage="privacy-gate";
   await deadline(page.evaluate(()=>window.privateWorker.terminate()),15000);
@@ -85,5 +105,5 @@ async function run(){
  }catch(e){console.error("PRIVATE_BENCHMARK_BLOCKED stage="+stage+" (no private exception detail printed)");process.exitCode=1;}
  finally{if(browser)await browser.close();if(server?.listening)await new Promise(ok=>server.close(ok));}
 }
-module.exports={score};
+module.exports={score,diagnose};
 if(require.main===module)run();
