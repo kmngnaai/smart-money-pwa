@@ -27,9 +27,9 @@ async function main(){
   const tab=(p,t)=>p.locator('[data-tab="'+t+'"]').click();
   const rowCount=(p,n)=>p.waitForFunction(async n=>(await window.MoneySyncStore.snapshot()).state.rows.length===n,n);
   await tab(q,"entry");await q.locator("#categories").getByRole("button",{name:"Synthetic trips",exact:true}).click();await q.locator("#amount").fill("12k");await q.locator("#save").click();await rowCount(q,1);
-  const saved=(await snap(q)).state.rows[0];assert.equal(saved.category,"Khác");assert.equal(saved.amount,12000);assert.equal(Object.keys(saved).length,7);
+  await q.waitForFunction(()=>document.getElementById("amount").value==="");assert.equal(await q.locator("#categories").getByRole("button",{name:"Synthetic trips",exact:true}).getAttribute("aria-pressed"),"true");await q.reload();await q.waitForFunction(()=>window.MoneySyncStore?.ready());assert.equal(await q.locator("#categories").getByRole("button",{name:"Synthetic trips",exact:true}).getAttribute("aria-pressed"),"true");const saved=(await snap(q)).state.rows[0];assert.equal(saved.category,"Khác");assert.equal(saved.amount,12000);assert.equal(Object.keys(saved).length,7);
   await tab(q,"history");await q.locator(".record").filter({hasText:"Synthetic trips"}).waitFor();
-  await tab(q,"settings");await record(q,"Synthetic trips").getByRole("button",{name:"Sửa",exact:true}).click();await q.locator("#categoryName").fill("Synthetic renamed");await q.locator("#categorySave").click();await record(q,"Synthetic renamed").waitFor();
+  await tab(q,"settings");await q.locator("#categoryPanel summary").click();await record(q,"Synthetic trips").getByRole("button",{name:"Sửa",exact:true}).click();await q.locator("#categoryName").fill("Synthetic renamed");await q.locator("#categorySave").click();await record(q,"Synthetic renamed").waitFor();
   await record(q,"Synthetic renamed").getByRole("button",{name:"Ẩn",exact:true}).click();await record(q,"Đã ẩn").waitFor();
   await tab(q,"history");await q.locator(".record").filter({hasText:"Synthetic renamed"}).waitFor();await q.locator(".record").getByRole("button",{name:"Sửa"}).click();
   assert.equal(await q.locator("#categories").getByRole("button",{name:"Synthetic renamed (đã ẩn)"}).getAttribute("aria-pressed"),"true");

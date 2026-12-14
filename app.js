@@ -3,12 +3,12 @@
  const C=MoneyCore,$=id=>document.getElementById(id),fmt=n=>new Intl.NumberFormat("vi-VN").format(n)+" đ";
  const K=MoneyCategories;
  let db,state,type="Chi",category,payment,edit=null,busy=false,noticeTimer,ready=false,cloudRefresh=false,pendingQuick=null;
- let catalog=[],links=[],customId=null,editLink=null,categoryConfirmed=true;
+ let catalog=[],links=[],categoryPrefs={},customId=null,editLink=null,categoryConfirmed=true;
  const req=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
  function openDB(){return new Promise((resolve,reject)=>{const r=indexedDB.open("smart-money-pwa-v1",1);r.onupgradeneeded=()=>{r.result.createObjectStore("app");};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error("Hãy đóng các cửa sổ Thu Chi khác."));});}
  function read(){return new Promise((resolve,reject)=>{
-  const t=db.transaction("app"),o=t.objectStore("app"),a=o.get("state"),b=o.get(K.key),c=o.get(K.linkKey);
-  t.oncomplete=()=>{try{const next=C.validate(a.result??C.initial()),cats=K.validate(b.result??[]),ls=K.validateLinks(c.result??[]);catalog=cats;links=ls;resolve(next);}catch(e){reject(e);}};
+  const t=db.transaction("app"),o=t.objectStore("app"),a=o.get("state"),b=o.get(K.key),c=o.get(K.linkKey),d=o.get(K.prefKey);
+  t.oncomplete=()=>{try{const next=C.validate(a.result??C.initial()),cats=K.validate(b.result??[]),ls=K.validateLinks(c.result??[]),prefs=K.validatePrefs(d.result??{});catalog=cats;links=ls;categoryPrefs=prefs;resolve(next);}catch(e){reject(e);}};
   t.onabort=()=>reject(t.error||Error("Không đọc được kho."));
  });}
  const linkFor=r=>links.find(x=>x.rowId===r.id)??null;
@@ -77,15 +77,16 @@
   reset(r.type);setEntryDate(mode,d);category=r.category;payment=r.payment;$("amount").value=String(r.amount);$("note").value=r.note;renderChoices();preview();$("templatePanel").open=false;
  }
  function change(op){return new Promise((resolve,reject)=>{
-  const t=db.transaction("app","readwrite"),o=t.objectStore("app"),a=o.get("state"),b=o.get(K.key),c=o.get(K.linkKey);let result,cats,err;
-  t.oncomplete=()=>{catalog=cats;links=result.links;resolve(result.state);};t.onabort=()=>reject(err||t.error||Error("Không lưu được."));t.onerror=()=>{};
-  c.onsuccess=()=>{try{cats=K.validate(b.result??[]);result=K.applyAssignment(a.result??C.initial(),c.result??[],cats,op);o.put(result.state,"state");if(JSON.stringify(result.links)!==JSON.stringify(c.result??[]))o.put(result.links,K.linkKey);}catch(e){err=e;t.abort();}};
+  const t=db.transaction("app","readwrite"),o=t.objectStore("app"),a=o.get("state"),b=o.get(K.key),c=o.get(K.linkKey),d=o.get(K.prefKey);let result,cats,prefs,err;
+  t.oncomplete=()=>{catalog=cats;links=result.links;categoryPrefs=prefs;resolve(result.state);};t.onabort=()=>reject(err||t.error||Error("Không lưu được."));t.onerror=()=>{};
+  d.onsuccess=()=>{try{cats=K.validate(b.result??[]);result=K.applyAssignment(a.result??C.initial(),c.result??[],cats,op);prefs=K.nextPrefs(d.result??{},op);o.put(result.state,"state");if(JSON.stringify(result.links)!==JSON.stringify(c.result??[]))o.put(result.links,K.linkKey);if(JSON.stringify(prefs)!==JSON.stringify(d.result??{}))o.put(prefs,K.prefKey);}catch(e){err=e;t.abort();}};
  });}
  function toast(s,error=false){clearTimeout(noticeTimer);$("toast").textContent=s;$("toast").classList.toggle("error",error);$("toast").hidden=false;if(!error)noticeTimer=setTimeout(()=>$("toast").hidden=true,2200);}
  function reportError(e){toast(e?.message||"Có lỗi xảy ra.",true);}
  function button(text,fn,cls=""){const b=document.createElement("button");b.type="button";b.textContent=text;b.className=cls;b.addEventListener("click",fn);return b;}
  function choices(el,values,selected,choose){el.replaceChildren(...values.map(v=>{const b=button(v,()=>{choose(v);renderChoices();},"chip"+(v===selected?" selected":""));b.setAttribute("aria-pressed",String(v===selected));return b;}));}
  function renderChoices(){
+  if(customId){const c=catalog.find(x=>x.id===customId&&x.type===type);if(!c||(c.archived&&!(edit&&editLink?.categoryId===c.id))){customId=null;categoryConfirmed=false;}}
   const el=$("categories");choices(el,C.cats[type],customId||!categoryConfirmed?null:category,v=>{category=v;customId=null;categoryConfirmed=true;preview();});
   for(const c of catalog.filter(x=>x.type===type&&(!x.archived||x.id===customId))){
    const b=button(c.name+(c.archived?" (đã ẩn)":""),()=>{if(busy)return;customId=c.id;category=K.fallback(type);categoryConfirmed=true;renderChoices();preview();},"chip category-color-"+K.colors.indexOf(c.color)+(customId===c.id?" selected":""));
@@ -100,14 +101,14 @@
   $("entryDate").value=value||today;$("entryDateField").hidden=mode!=="custom";$("entryDate").disabled=mode!=="custom";
  }
  function entryTimestamp(){return MoneyExtra.entryDate($("entryDateMode").value,$("entryDate").value,edit?.date);}
- function reset(t=type){type=t;edit=null;editLink=null;customId=null;categoryConfirmed=true;setEntryDate();({category,payment}=state.prefs[t]);$("amount").value="";$("note").value="";$("formTitle").textContent="Ghi giao dịch";$("save").textContent="Lưu giao dịch";$("cancelEdit").hidden=true;renderChoices();preview();}
+ function reset(t=type){type=t;edit=null;editLink=null;customId=null;categoryConfirmed=true;setEntryDate();({category,payment}=state.prefs[t]);customId=K.preferred(state,catalog,links,categoryPrefs,t);$("amount").value="";$("note").value="";$("formTitle").textContent="Ghi giao dịch";$("save").textContent="Lưu giao dịch";$("cancelEdit").hidden=true;renderChoices();preview();}
  function preview(){const n=C.money($("amount").value);$("preview").textContent=n?fmt(n):"0 đ";let validDate=true;try{entryTimestamp();}catch(e){validDate=false;}$("save").disabled=!ready||busy||!!pendingQuick||!n||!validDate||!categoryConfirmed;}
  function tab(name){for(const p of document.querySelectorAll("[data-page]"))p.hidden=p.dataset.page!==name;for(const b of document.querySelectorAll("[data-tab]")){b.classList.toggle("active",b.dataset.tab===name);b.setAttribute("aria-current",b.dataset.tab===name?"page":"false");}if(name==="report")report();if(name==="history")history();window.scrollTo(0,0);}
  function rowText(tag,txt,cls){const x=document.createElement(tag);x.textContent=txt;if(cls)x.className=cls;return x;}
  function report(){MoneyReport.render(state.rows,K.classifier(catalog,links));}
  function history(){const list=$("records");list.replaceChildren();const q=$("search").value.trim().toLocaleLowerCase("vi");const rows=state.rows.slice().sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)).filter(r=>!q||[labelFor(r),r.payment,r.note,r.type,String(r.amount)].join(" ").toLocaleLowerCase("vi").includes(q));for(const r of rows){const item=document.createElement("article");item.className="record";const line=document.createElement("div");line.className="between";line.append(rowText("strong",labelFor(r)),rowText("strong",(r.type==="Chi"?"−":"+")+fmt(r.amount),r.type==="Chi"?"negative":"positive"));item.append(line,rowText("div",new Date(r.date).toLocaleString("vi-VN")+" · "+r.payment,"muted"));if(r.note)item.append(rowText("p",r.note));const actions=document.createElement("div");actions.className="record-actions";actions.append(button("Sửa",()=>{if(busy)return;type=r.type;edit=r;editLink=linkFor(r);const resolved=classification(r);customId=resolved.status==="custom"?resolved.id:null;categoryConfirmed=resolved.status!=="review";setEntryDate("custom",MoneyExtra.day(new Date(r.date)));category=r.category;payment=r.payment;$("amount").value=r.amount;$("note").value=r.note;$("formTitle").textContent="Sửa giao dịch";$("save").textContent="Lưu thay đổi";$("cancelEdit").hidden=false;renderChoices();preview();tab("entry");},"small"),button("Xóa",async()=>{if(busy||!confirm("Xóa giao dịch "+fmt(r.amount)+"?"))return;await operate({kind:"delete",id:r.id,expected:r,expectedLink:linkFor(r)},"Đã xóa giao dịch");history();},"small danger"));item.append(actions);list.append(item);}if(!rows.length)list.append(rowText("p","Không có giao dịch.","muted"));}
  async function operate(op,msg){if(busy)return false;busy=true;preview();try{state=await change(op);toast(msg);window.dispatchEvent(new Event("money-local-change"));return true;}catch(e){reportError(e);return false;}finally{busy=false;preview();if(cloudRefresh)refreshCloudView();}}
- async function refreshCloudView(){if(busy){cloudRefresh=true;return;}cloudRefresh=false;try{state=await read();renderChoices();if(!$("history").hidden)history();if(!$("report").hidden)report();}catch(e){reportError(e);}}
+ async function refreshCloudView(){if(busy){cloudRefresh=true;return;}cloudRefresh=false;try{state=await read();renderChoices();preview();if(!$("history").hidden)history();if(!$("report").hidden)report();}catch(e){reportError(e);}}
  function syncSnapshot(){if(!ready)throw Error("Kho cục bộ chưa sẵn sàng.");return new Promise((resolve,reject)=>{const t=db.transaction("app"),o=t.objectStore("app"),a=o.get("state"),b=o.get("cloud-meta");t.oncomplete=()=>{try{resolve({state:C.validate(a.result??C.initial()),meta:b.result??null});}catch(e){reject(e);}};t.onabort=()=>reject(t.error||Error("Không đọc được kho."));});}
  function syncCommit(snap,meta,merge){return new Promise((resolve,reject)=>{const t=db.transaction("app","readwrite"),o=t.objectStore("app"),a=o.get("state"),b=o.get("cloud-meta");let next,err;t.onabort=()=>reject(err||t.error||Error("Không lưu được đồng bộ."));t.oncomplete=()=>{refreshCloudView();resolve(next);};b.onsuccess=()=>{try{if(JSON.stringify(b.result??null)!==JSON.stringify(snap.meta))throw Error("Phiên đồng bộ khác đã cập nhật; thử lại.");const current=C.validate(a.result??C.initial());next=merge(snap.state,current,meta.base);if(!window.MoneySync.same(next,current))o.put(next,"state");if(JSON.stringify(b.result??null)!==JSON.stringify(meta))o.put(meta,"cloud-meta");}catch(e){err=e;t.abort();}};});}
  function syncBackup(snap,uid){return new Promise((resolve,reject)=>{const t=db.transaction("app","readwrite"),o=t.objectStore("app"),a=o.get("state"),b=o.get("cloud-meta"),c=o.get("cloud-first-backup");let err;t.oncomplete=()=>resolve();t.onabort=()=>reject(err||t.error||Error("Không lưu được bản sao trước đồng bộ."));c.onsuccess=()=>{try{const current=C.validate(a.result??C.initial());if(b.result||!window.MoneySync.same(current,snap.state))throw Error("Dữ liệu đã thay đổi; xem lại kế hoạch liên kết.");if(c.result===undefined)o.put({uid,createdAt:new Date().toISOString(),state:current},"cloud-first-backup");else if(c.result.uid!==uid)throw Error("Bản sao trước đồng bộ thuộc tài khoản khác.");}catch(e){err=e;t.abort();}};});}
@@ -115,7 +116,7 @@
  window.MoneySyncStore={snapshot:syncSnapshot,commit:syncCommit,backup:syncBackup,ready:()=>ready};
  function exportFile(name,text,mime){const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
  async function start(){
-  try{db=await openDB();state=await read();MoneyCategoryUI.mount(document,db,toast,rows=>{catalog=rows;renderChoices();});ready=true;$("status").textContent="Lưu trên thiết bị · V1.4.0-p2a";MoneyReport.setPeriod("month");reset();tab("entry");
+  try{db=await openDB();state=await read();MoneyCategoryUI.mount(document,db,toast,rows=>{catalog=rows;renderChoices();preview();});ready=true;$("status").textContent="Lưu trên thiết bị · V1.4.0-p2b1";MoneyReport.setPeriod("month");reset();tab("entry");
    $("entryForm").addEventListener("submit",async e=>{e.preventDefault();if(busy||pendingQuick||!categoryConfirmed)return;const amount=C.money($("amount").value);if(!amount){toast("Số tiền không hợp lệ.",true);return;}let timestamp;try{timestamp=entryTimestamp();}catch(e){reportError(e);return;}const r={id:edit?.id||crypto.randomUUID(),type,amount,category,payment,note:$("note").value.trim(),date:timestamp};if(await operate({kind:"save",row:r,edit:!!edit,expected:edit,expectedLink:editLink,customId,categoryConfirmed},"Đã lưu "+fmt(amount)))reset();});
    $("templatePanel").addEventListener("toggle",()=>{if($("templatePanel").open)refreshTemplates();});
    $("templateSelect").addEventListener("change",()=>{$("templateName").value=selectedTemplate()?.name||"";templateButtons();});
@@ -143,7 +144,7 @@
    window.addEventListener("money-cloud-state",quickStatus);
    window.addEventListener("money-cloud-synced",async()=>{const request=pendingQuick;if(!request||!window.MoneyCloudReady)return;try{const latest=await read();if(pendingQuick!==request||!window.MoneyCloudReady)return;state=latest;clearQuick();}catch(e){if(pendingQuick===request){$("quickStatus").textContent="Chưa đọc được kho cục bộ. Thử đồng bộ lại trong cài đặt.";$("quickHelp").hidden=false;preview();}}});
    window.addEventListener("hashchange",routeEntry);routeEntry();window.dispatchEvent(new Event("money-local-ready"));
-   document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&!busy){try{state=await read();renderChoices();if(!$("history").hidden)history();if(!$("report").hidden)report();}catch(e){reportError(e);}}});
+   document.addEventListener("visibilitychange",async()=>{if(!document.hidden&&!busy){try{state=await read();renderChoices();preview();if(!$("history").hidden)history();if(!$("report").hidden)report();}catch(e){reportError(e);}}});
   }catch(e){$("status").textContent="Không mở được kho dữ liệu";reportError(e);}
   if("serviceWorker"in navigator){try{await navigator.serviceWorker.register("./sw.js");await navigator.serviceWorker.ready;$("offline").textContent="Đã chuẩn bị bộ nhớ offline.";}catch(e){$("offline").textContent="Chưa sẵn sàng offline: "+e.message;}}
  }

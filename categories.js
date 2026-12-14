@@ -55,7 +55,26 @@ const MoneyCategories=(function(C){
   const classify=classifier(catalog,links);
   return C.csv(C.validate(state).rows.map(r=>({...r,category:classify(r).name})));
  }
- const linkKey="custom-category-links-v1";
+ const linkKey="custom-category-links-v1",prefKey="custom-category-prefs-v1";
+ function validatePrefs(p){
+  if(!p||typeof p!=="object"||Array.isArray(p)||Object.keys(p).some(k=>!["Chi","Thu"].includes(k)))throw Error("Tùy chọn danh mục không hợp lệ.");
+  const out={};for(const t of ["Chi","Thu"]){const v=p[t];if(v===undefined)continue;
+   if(!v||typeof v.rowId!=="string"||!v.rowId||v.rowId.length>128||typeof v.categoryId!=="string"||!/^custom:[a-zA-Z0-9_-]{1,100}$/.test(v.categoryId))throw Error("Tùy chọn danh mục không hợp lệ.");
+   out[t]={rowId:v.rowId,categoryId:v.categoryId};
+  }return out;
+ }
+ function preferred(state,catalog,links,prefs,type){
+  const p=validatePrefs(prefs)[type];if(!p)return null;
+  const row=state.rows.find(r=>r.id===p.rowId),link=links.find(l=>l.rowId===p.rowId);
+  if(!row||row.type!==type||state.prefs[type].category!==row.category||state.prefs[type].payment!==row.payment)return null;
+  const c=resolve(row,link,catalog);return c.status==="custom"&&c.id===p.categoryId&&!c.archived?c.id:null;
+ }
+ function nextPrefs(prefs,op){
+  const p=validatePrefs(prefs);
+  if(op.kind==="save"){if(op.customId)p[op.row.type]={rowId:op.row.id,categoryId:op.customId};else delete p[op.row.type];}
+  if(op.kind==="delete")for(const t of ["Chi","Thu"])if(p[t]?.rowId===op.id)delete p[t];
+  return validatePrefs(p);
+ }
  function validateLinks(rows){
   if(!Array.isArray(rows))throw Error("Liên kết danh mục không hợp lệ.");
   const seen=new Set();
@@ -91,6 +110,6 @@ const MoneyCategories=(function(C){
   if(nextLink)out.push(nextLink);
   return {state:next,links:validateLinks(out)};
  }
- return {key,linkKey,colors,icons,fallback,validate,apply,fingerprint,bind,resolve,validateLinks,applyAssignment,classifier,csv};
+ return {key,linkKey,colors,icons,fallback,validate,apply,fingerprint,bind,resolve,validateLinks,applyAssignment,classifier,csv,prefKey,validatePrefs,preferred,nextPrefs};
 })(typeof module!=="undefined"?require("./core.js"):MoneyCore);
 if(typeof module!=="undefined")module.exports=MoneyCategories;

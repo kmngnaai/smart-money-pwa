@@ -51,3 +51,15 @@ assert.match(K.csv(oldEdit,[renamed],[link]),/Cần kiểm tra danh mục/);
 assert.match(K.csv(state,[{...a,name:"=1+1"}],[link]),/"'=1\+1"/);
 assert.deepEqual(state,C.apply(C.initial(),{kind:"save",row}));
 console.log("PASS classification index, stable report ID, CSV labels and formula escaping");
+
+const pref=K.nextPrefs({},{kind:"save",row,customId:a.id});
+assert.equal(K.preferred(state,[a],[link],pref,"Chi"),a.id);
+assert.equal(K.preferred(state,[renamed],[link],pref,"Chi"),a.id);
+assert.equal(K.preferred(state,[archived],[link],pref,"Chi"),null);
+assert.equal(K.preferred(oldEdit,[a],[link],pref,"Chi"),null);
+assert.equal(K.preferred({...state,prefs:{...state.prefs,Chi:{category:"Khác",payment:"Thẻ"}}},[a],[link],pref,"Chi"),null);
+assert.deepEqual(K.nextPrefs(pref,{kind:"save",row}),{});
+assert.deepEqual(K.nextPrefs(pref,{kind:"delete",id:row.id}),{});
+assert.deepEqual(K.nextPrefs(pref,{kind:"merge",state}),pref);
+assert.throws(()=>K.validatePrefs({Chi:{rowId:"x",categoryId:"bad"}}));
+console.log("PASS local custom preference, rename, archive, stale anchor, builtin reset and deletion");
