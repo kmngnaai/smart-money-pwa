@@ -30,7 +30,9 @@ async function main(){
   await p.reload();await p.waitForFunction(v=>document.getElementById("status").textContent==="Lưu trên thiết bị · V"+v,baseline);
   await p.close();
   p=await context.newPage();await p.goto(origin+"/");await controlled(p);
-  await p.waitForFunction(async oldCache=>{const r=await navigator.serviceWorker.getRegistration();return !r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.4.0-p1b")&&!(await caches.keys()).includes(oldCache);},oldCache,{timeout:30000});
+  await p.waitForFunction(async oldCache=>{const r=await navigator.serviceWorker.getRegistration();const controller=navigator.serviceWorker.controller;return !!controller&&controller===r.active&&controller.state==="activated"&&!r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.4.0-p1b")&&!(await caches.keys()).includes(oldCache);},oldCache,{timeout:30000});
+  // Cache retirement happens inside activate, before clients.claim() completes.
+  // Require the activated controller before navigating, not just cache keys.
   await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());
   assert.equal(await p.locator("#status").textContent(),"Lưu trên thiết bị · V1.4.0-p1b");assert.deepEqual(await snapshot(p),before);
   if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1"||baseline==="1.3.0-p2b2"||baseline==="1.4.0-p0-ui")){await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption({label:"existing template · Chi · 3.000 đ"});await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"3000");assert.deepEqual(await snapshot(p),before);await p.locator("#amount").fill("");}
