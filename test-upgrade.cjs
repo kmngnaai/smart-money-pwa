@@ -31,10 +31,15 @@ async function main(){
   await p.close();
   p=await context.newPage();await p.goto(origin+"/");await controlled(p);
   await p.waitForFunction(async oldCache=>{const r=await navigator.serviceWorker.getRegistration();const controller=navigator.serviceWorker.controller;return !!controller&&controller===r.active&&controller.state==="activated"&&!r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.4.0-p1b")&&!(await caches.keys()).includes(oldCache);},oldCache,{timeout:30000});
-  // Cache retirement happens inside activate, before clients.claim() completes.
-  // Require the activated controller before navigating, not just cache keys.
-  await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());
-  assert.equal(await p.locator("#status").textContent(),"Lưu trên thiết bị · V1.4.0-p1b");assert.deepEqual(await snapshot(p),before);
+  // Use a fresh document after activation rather than reloading a document
+  // that may have loaded old assets while the worker was activating.
+  const activated=p;
+  p=await context.newPage();await p.goto(origin+"/?after-activation=1");await controlled(p);await p.waitForFunction(()=>window.MoneySyncStore?.ready());
+  const actual=await p.locator("#status").textContent();
+  if(actual!=="Lưu trên thiết bị · V1.4.0-p1b"){
+   console.error("Upgrade diagnostics",await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(),keys=await caches.keys(),cache=await caches.open("smart-money-pwa-static-1.4.0-p1b"),cached=await cache.match("./app.js"),served=await fetch("./app.js");const version=s=>s.match(/Lưu trên thiết bị · V[^"]+/)?.[0];return {keys,active:r.active?.state,controller:navigator.serviceWorker.controller?.state,cached:cached?version(await cached.text()):null,served:version(await served.text())};}));
+  }
+  assert.equal(actual,"Lưu trên thiết bị · V1.4.0-p1b");await activated.close();assert.deepEqual(await snapshot(p),before);
   if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1"||baseline==="1.3.0-p2b2"||baseline==="1.4.0-p0-ui")){await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption({label:"existing template · Chi · 3.000 đ"});await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"3000");assert.deepEqual(await snapshot(p),before);await p.locator("#amount").fill("");}
   await tab(p,"settings");assert.equal(await p.locator("#cloudStatus").textContent(),"Chưa đăng nhập.");assert.equal(await p.locator("#keypadSide").count(),0);
   console.log("PASS exact V"+baseline+" state after worker activation");
