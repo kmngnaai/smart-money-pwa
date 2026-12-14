@@ -1,0 +1,18 @@
+"use strict";
+const assert=require("node:assert/strict"),P=require("./vcb-parser.cjs");
+const L=(y,text)=>({y,text});
+for(const [s,n,dir] of [["- 1,234 VND",1234,"out"],["+2.345VND",2345,"in"],["− 1,234,567 VND",1234567,"out"]])assert.deepEqual(P.amount(s),{amount:n,direction:dir});
+for(const s of ["1,234 VND","- -1,234 VND","-1,23 VND","-1,234.567 VND","-0 VND","-9007199254740992 VND","-55 000 VND","-12,000 ND","x -12,000 VND"])assert.equal(P.amount(s),null,s);
+assert.equal(P.historyDate("9:10:11 2026-02-30"),null);assert.equal(P.historyDate("25:10:11 2026-02-01"),null);assert.equal(P.historyDate("9:10:11 2026-02-01").time,"09:10:11");assert.equal(P.receiptDate("09:19 Thu Ba 08/02/2026").precision,"minute");
+const left=[L(0,"Số tham chiếu: 9999 - 99999"),L(10,"9:10:11 2026-02-01"),L(20,"MBVCB.90000000001.DEMO"),L(30,"Số tham chiếu: 8888 - 88888"),L(40,"9:10:12 2026-02-01"),L(50,"MBVCB.90000000002.DEMO")];
+const a=[L(25,"- 1,234 VND"),L(55,"+ 2,345 VND")],b=[L(25,"-1.234 VND"),L(55,"+ 2,346 VND")];
+const result=P.parseHistory({left,primary:a,secondary:b});assert.deepEqual(result.warnings,["LEADING_PARTIAL"]);assert.equal(result.rows.length,2);assert.equal(result.rows[0].amount,1234);assert.equal(result.rows[0].amountConsensus,true);assert.deepEqual(result.rows[0].issues,[]);assert.equal(result.rows[1].amount,null);assert.ok(result.rows[1].issues.includes("AMOUNT_CONFLICT"));assert.ok(result.rows[1].issues.includes("REFERENCE_UNCONFIRMED_OR_CROPPED"));assert.ok(result.rows.every(r=>r.requiresReview));
+const partial=P.parseHistory({left,primary:a,secondary:[]});assert.equal(partial.rows[0].amountConsensus,false);assert.ok(partial.rows[0].issues.includes("AMOUNT_UNCONFIRMED"));assert.throws(()=>P.parseHistory({left:[L(NaN,"x")],primary:[],secondary:[]}));
+const receipt="VCB Digibank\nGiao dịch thành công!\nVND\n12,345\n09:19 Thứ Ba 08/02/2026\nTài khoản nhận DEMO\nHình thức chuyển Chuyển tiền trong\nVietcombank\nMã giao dịch 90000000003\nPhí chuyển tiền 99,000 VND";
+const r=P.parseReceipt(receipt).rows[0];assert.equal(r.amount,12345);assert.equal(r.direction,"out");assert.equal(r.when.time,"09:19");assert.equal(r.bankId,"90000000003");assert.equal(r.amountConsensus,false);assert.deepEqual(r.issues,["RECEIPT_SINGLE_PASS"]);assert.equal(r.requiresReview,true);
+const failed=P.parseReceipt(receipt.replace("thành công!","đang xử lý")).rows[0];assert.equal(failed.direction,null);assert.equal(failed.amount,null);assert.ok(failed.issues.includes("SUCCESS_UNCONFIRMED"));
+const paired=P.parseReceipt(receipt,receipt).rows[0];assert.equal(paired.amountConsensus,true);assert.deepEqual(paired.issues,[]);assert.equal(paired.requiresReview,true);
+const conflict=P.parseReceipt(receipt,receipt.replace("90000000003","90000000004")).rows[0];assert.equal(conflict.bankId,null);assert.ok(conflict.issues.includes("BANK_ID_CONFLICT"));
+const disagreement=P.parseReceipt(receipt,receipt.replace("12,345","12,346")).rows[0];assert.equal(disagreement.amount,null);assert.equal(disagreement.amountConsensus,false);assert.ok(disagreement.issues.includes("AMOUNT_CONFLICT"));
+assert.equal(result.rows[0].rawDescription,"DEMO");assert.equal(P.parseReceipt(receipt.replace("Phí chuyển tiền","Nội dung DEMO NOTE\nPhí chuyển tiền")).rows[0].rawDescription,"DEMO NOTE");
+console.log("PASS VCB read-only candidate parser: strict amount/date, conflicting OCR, clipping, receipt status, no automatic approval");

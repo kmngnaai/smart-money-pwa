@@ -6,6 +6,23 @@ on:
 permissions:
   contents: read
 jobs:
+  parser-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read-only parser syntax and synthetic tests
+        run: |
+          node --check experiments/ocr/vcb-parser.cjs
+          node experiments/ocr/test-vcb-parser.cjs
+      - name: Existing pure regression
+        run: |
+          for f in category-backup.js category-sync.js category-cloud-ui.js core.js categories.js categories-ui.js extra.js templates.js templates-sync.js templates-cloud-ui.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
+          node --input-type=module --check < widget/SmartMoneyWidgetR3.js
+          for f in test-*.cjs widget/test-*.cjs; do if [ "$f" != test-browser.cjs ] && [ "$f" != test-upgrade.cjs ] && [ "$f" != test-category-browser.cjs ]; then node "$f" || exit 1; fi; done
   ocr-probe:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
