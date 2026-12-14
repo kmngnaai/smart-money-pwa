@@ -3,6 +3,8 @@ const assert=require("node:assert/strict"),E=require("./vcb-evidence.cjs")(requi
 const id="MBVCB.90000000001.DEMO",d="09:10:11 2026-02-01",ref="Số tham chiếu: 1234 - 56789",amount="- 125,000 VND";
 const w=[d,id,ref].join("\n"),x={wide:[w,w],id:[id,id],date:[d,d],reference:[ref,ref],amount:[amount,amount]};
 let r=E.history(x);assert.equal(r.identitySupported,true);assert.equal(r.requiresReview,true);assert.equal(r.amount,125000);
+r=E.history({...x,wide:[w,w.replace("09:10:11 2026","09:10:112026")]});assert.deepEqual(r.when,E.history(x).when);assert.equal(r.identitySupported,true);
+r=E.history({...x,wide:[w,w.replace("09:10:11 2026","09:10:122026")]});assert.equal(r.when,null);assert.ok(r.issues.includes("DATE_CONFLICT"));assert.equal(r.identitySupported,false);
 r=E.history({...x,wide:[w,w.replace("90000000001","90000000002")]});assert.equal(r.bankId,null);assert.ok(r.issues.includes("BANK_ID_CONFLICT"));assert.equal(r.identitySupported,false);
 r=E.history({...x,id:["MBVCB.90000000002.DEMO","MBVCB.90000000002.DEMO"]});assert.equal(r.bankId,null);
 r=E.history({...x,reference:[ref,""]});assert.equal(r.reference,null);assert.equal(r.identitySupported,false);

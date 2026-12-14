@@ -9,7 +9,8 @@ function dateTime(y,m,d,h,min,sec){
  const pad=x=>String(x).padStart(2,"0");
  return {date:`${Y}-${pad(M)}-${pad(D)}`,time:`${pad(H)}:${pad(N)}${sec===undefined?"":":"+pad(S)}`,precision:sec===undefined?"minute":"second",timezone:"Asia/Ho_Chi_Minh"};
 }
-function historyDate(s){const m=/^(\d{1,2}):(\d{2}):(\d{2})\s+(\d{4})-(\d{2})-(\d{2})$/.exec(clean(s));return m?dateTime(m[4],m[5],m[6],m[1],m[2],m[3]):null;}
+// VCB fixed-width seconds/year: OCR may omit the separator space. Never alter digits.
+function historyDate(s){const m=/^(\d{1,2}):(\d{2}):(\d{2})[ \t]*(\d{4})-(\d{2})-(\d{2})$/.exec(clean(s));return m?dateTime(m[4],m[5],m[6],m[1],m[2],m[3]):null;}
 function receiptDate(s){const m=/^(\d{1,2}):(\d{2})(?:\s+.*?)?\s+(\d{2})\/(\d{2})\/(\d{4})$/.exec(clean(s));return m?dateTime(m[5],m[4],m[3],m[1],m[2]):null;}
 function amount(s,{signed=true}={}){
  const m=/^([+-])?\s*(\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:\.\d{3})+)\s*VND$/i.exec(clean(s));
@@ -28,7 +29,7 @@ function evidence(a,b){
 function parseHistory({left,primary,secondary}){
  const l=lines(left),a=lines(primary),b=lines(secondary),rows=[],warnings=[];
  // Anchor on date-shaped lines even if invalid, preventing an invalid date from absorbing the next row.
- const starts=l.map((x,i)=>/^\d{1,2}:\d{2}:\d{2}\s+\d{4}-\d{2}-\d{2}$/.test(x.text)?i:-1).filter(i=>i>=0);
+ const starts=l.map((x,i)=>/^\d{1,2}:\d{2}:\d{2}[ \t]*\d{4}-\d{2}-\d{2}$/.test(x.text)?i:-1).filter(i=>i>=0);
  if(!starts.length)return {kind:"history",rows,warnings:["NO_DATE_ANCHOR"]};
  if(l.slice(0,starts[0]).some(x=>/mbvcb|tham chieu/i.test(fold(x.text))))warnings.push("LEADING_PARTIAL");
  for(let i=0;i<starts.length;i++){
