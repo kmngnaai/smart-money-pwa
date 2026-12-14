@@ -11,8 +11,11 @@ r=E.history({...x,clipped:true});assert.equal(r.identitySupported,false);assert.
 r=E.history({...x,amount:[amount,"125,000 VND"]});assert.equal(r.amount,null);assert.equal(r.identitySupported,false);
 r=E.history({...x,date:[d,d.replace("09:10:11","09:10:12")]});assert.equal(r.when,null);
 const headline="Giao dich thanh cong!\n125,000 VND\n09:19 08/02/2026",rid="Ma giao dich 90000000003",body="Tai khoan nhan DEMO\nHinh thuc chuyen Chuyen tien trong\n"+rid,full=headline+"\n"+body;
-const receipt={full:[full,full],headline:[headline,headline],id:[rid,rid]};
+const receipt={full:[full,full],headline:[headline,headline],id:[rid,rid],numericId:["90000000003","90000000003"]};
 r=E.receipt(receipt);assert.equal(r.identitySupported,true);assert.equal(r.amount,125000);assert.equal(r.direction,"out");assert.equal(r.requiresReview,true);
+r=E.receipt({...receipt,numericId:["90000000003","90000000004"]});assert.equal(r.bankId,null);assert.ok(r.issues.includes("NUMERIC_ID_CONFLICT"));
+r=E.receipt({...receipt,numericId:["90000000004","90000000004"]});assert.equal(r.bankId,null);assert.ok(r.issues.includes("BANK_ID_CONFLICT"));
+r=E.receipt({...receipt,numericId:[]});assert.equal(r.bankId,null);assert.equal(r.identitySupported,false);
 r=E.receipt({...receipt,id:[rid,"Ma giao dich 90000000004"]});assert.equal(r.bankId,null);assert.equal(r.identitySupported,false);
 r=E.receipt({...receipt,full:[full,full+"\nGiao dich dang xu ly"]});assert.equal(r.direction,null);assert.equal(r.identitySupported,false);
 r=E.receipt({...receipt,headline:[headline,headline.replace("125,000","126,000")]});assert.equal(r.amount,null);assert.equal(r.identitySupported,false);

@@ -1,6 +1,6 @@
 "use strict";
 // Browser-only read-only adapter. The caller owns a single local Tesseract worker.
-function makePipeline(L,E){
+function makePipeline(L,E,{onEvidence=null}={}){
  const maxPixels=16000000;
  function canvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c;}
  async function decode(blob){
@@ -12,19 +12,20 @@ function makePipeline(L,E){
   }finally{URL.revokeObjectURL(url);}
  }
  function rgb(c){const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data,out=new Uint8Array(c.width*c.height*3);for(let i=0,j=0;i<d.length;i+=4){out[j++]=d[i];out[j++]=d[i+1];out[j++]=d[i+2];}return out;}
- function prepare(c,box,threshold){
+ function prepare(c,box,threshold,pad=0){
   if(!box)return null;const [x,y,x2,y2]=box.map(Math.round),w=x2-x,h=y2-y;
   if(x<0||y<0||x2>c.width||y2>c.height||w<=0||h<=0)return null;
   const scale=Math.min(2,Math.sqrt(maxPixels/(w*h))),t=canvas(Math.floor(w*scale),Math.floor(h*scale)),ctx=t.getContext("2d");
   ctx.drawImage(c,x,y,w,h,0,0,t.width,t.height);
   const img=ctx.getImageData(0,0,t.width,t.height),d=img.data;
   for(let i=0;i<d.length;i+=4){const gray=.299*d[i]+.587*d[i+1]+.114*d[i+2],v=threshold?(gray>120?0:255):255-Math.min(255,Math.max(0,(gray-20)*1.3));d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;}
-  ctx.putImageData(img,0,0);return t;
+  ctx.putImageData(img,0,0);if(!pad)return t;
+  const framed=canvas(t.width+2*pad,t.height+2*pad),fx=framed.getContext("2d");fx.fillStyle="#fff";fx.fillRect(0,0,framed.width,framed.height);fx.drawImage(t,pad,pad);t.width=t.height=1;return framed;
  }
- async function pair(c,box,worker,psm){
+ async function pair(c,box,worker,psm,{whitelist="",pad=0}={}){
   if(!box)return ["",""];const out=[];
-  for(const threshold of [false,true]){const t=prepare(c,box,threshold);if(!t){out.push("");continue;}
-   await worker.setParameters({tessedit_pageseg_mode:String(psm)});
+  for(const threshold of [false,true]){const t=prepare(c,box,threshold,pad);if(!t){out.push("");continue;}
+   await worker.setParameters({tessedit_pageseg_mode:String(psm),tessedit_char_whitelist:whitelist});
    try{const r=await worker.recognize(t);out.push(r.data.text.trim());}finally{t.width=t.height=1;}
   }return out;
  }
@@ -34,8 +35,8 @@ function makePipeline(L,E){
   for(const r of layout.rows){
    const wideBox=[Math.floor(w*.025),r.top,Math.floor(w*.62),r.bottom];
    const referenceBox=[Math.floor(w*.025),Math.max(r.top,r.bottom-Math.round(w*.14)),Math.floor(w*.62),r.bottom];
-   const input={wide:await pair(c,wideBox,worker,6),id:await pair(c,r.idBox,worker,7),date:await pair(c,r.dateBox,worker,7),reference:await pair(c,referenceBox,worker,6),amount:await pair(c,r.amountBox,worker,7),clipped:r.edgeTop||r.edgeBottom,ambiguous:r.ambiguous};
-   rows.push(E.history(input));
+   const input={wide:await pair(c,wideBox,worker,6),id:await pair(c,r.idBox,worker,7),date:await pair(c,r.dateBox,worker,7,{whitelist:"0123456789:- ",pad:24}),reference:await pair(c,referenceBox,worker,6),amount:await pair(c,r.amountBox,worker,7),clipped:r.edgeTop||r.edgeBottom,ambiguous:r.ambiguous};
+   const result=E.history(input);if(onEvidence)onEvidence("history",input,result);rows.push(result);
   }
   return {kind:"history",rows,warnings:rows.length?[]:["NO_LAYOUT_ROWS"]};
  }
@@ -45,7 +46,9 @@ function makePipeline(L,E){
   const full=await pair(c,box(.02,.04,.98,.91),worker,6);
   const headline=await pair(c,box(.12,.18,.88,.35),worker,6);
   const id=await pair(c,box(.04,.82,.96,.89),worker,6);
-  return {kind:"receipt",rows:[E.receipt({full,headline,id})],warnings:[]};
+  const numericId=await pair(c,box(.66,.83,.95,.882),worker,7,{whitelist:"0123456789",pad:24});
+  const input={full,headline,id,numericId},result=E.receipt(input);if(onEvidence)onEvidence("receipt",input,result);
+  return {kind:"receipt",rows:[result],warnings:[]};
  }
  async function scan(blob,kind,worker){
   if(!["history","receipt"].includes(kind))throw Error("Choose image type");

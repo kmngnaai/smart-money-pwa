@@ -1,7 +1,7 @@
 "use strict";
 // Synthetic layout drawn in browser, encoded as PNG and decoded by the actual adapter.
 window.runVcbPipelineProbe=async function(worker){
- const P=window.VCBParser,L=window.VCBLayout,E=window.VCBEvidence(P),pipe=window.VCBPipeline(L,E);
+ const evidence=[];const P=window.VCBParser,L=window.VCBLayout,E=window.VCBEvidence(P),pipe=window.VCBPipeline(L,E,{onEvidence:(kind,input,result)=>evidence.push({kind,input,result})});
  const make=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#121212";x.fillRect(0,0,w,h);x.fillStyle="#f5f5f5";x.font="30px sans-serif";return [c,x];};
  const png=c=>new Promise((ok,bad)=>c.toBlob(b=>b?ok(b):bad(Error("PNG encode failed")),"image/png"));
  const [c,x]=make(942,2048);
@@ -15,7 +15,7 @@ window.runVcbPipelineProbe=async function(worker){
  const history=await pipe.scan(await png(c),"history",worker);
  const [r,z]=make(1159,2048);z.fillStyle="#f5f5f5";z.font="52px sans-serif";z.textAlign="center";
  z.fillText("Giao dich thanh cong!",579,470);z.fillText("125,000 VND",579,550);z.font="38px sans-serif";z.fillText("09:19 08/02/2026",579,635);
- z.textAlign="left";z.fillText("Tai khoan nhan DEMO",80,850);z.fillText("Hinh thuc chuyen Chuyen tien trong",80,1450);z.fillText("Ma giao dich 90000000003",80,1765);
+ z.textAlign="left";z.fillText("Tai khoan nhan DEMO",80,850);z.fillText("Hinh thuc chuyen Chuyen tien trong",80,1450);z.fillText("Ma giao dich",80,1765);z.textAlign="right";z.fillText("90000000003",1080,1765);
  const receipt=await pipe.scan(await png(r),"receipt",worker);
- return {history,receipt};
+ return {history,receipt,evidence};
 };

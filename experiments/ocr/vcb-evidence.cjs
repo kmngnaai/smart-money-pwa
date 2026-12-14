@@ -39,13 +39,16 @@ function makeEvidence(P){
   return lines(a).filter(x=>/^giao dich thanh cong!?$/.test(x)).length===1?"success":null;
  };
  function receipt(input){
-  const issues=[],full=group(input,"full"),head=group(input,"headline"),id=group(input,"id");
-  const bankId=compare("BANK_ID",[...full,...id],receiptId,issues,4);
+  const issues=[],full=group(input,"full"),head=group(input,"headline"),id=group(input,"id"),numeric=group(input,"numericId");
+  const labelled=compare("BANK_ID",[...full,...id],receiptId,issues,4);
+  const digits=compare("NUMERIC_ID",numeric,s=>/^\d{11}$/.test(String(s).trim())?String(s).trim():null,issues,2);
+  if(labelled&&digits&&labelled!==digits)issues.push("BANK_ID_CONFLICT");
+  const bankId=labelled&&digits&&labelled===digits?labelled:null;
   const when=compare("DATE",[...full,...head],s=>receiptRow(s).when,issues,4);
   const amount=compare("AMOUNT",[...full,...head],s=>receiptRow(s).amount,issues,4);
   const success=compare("SUCCESS",[...full,...head],status,issues,4);
   const direction=compare("DIRECTION",full,s=>status(s)?receiptRow(s).direction:null,issues,2);
-  if([full,head,id].some(x=>x.length!==2))issues.push("MISSING_EVIDENCE_GROUP");
+  if([full,head,id,numeric].some(x=>x.length!==2))issues.push("MISSING_EVIDENCE_GROUP");
   if(input.clipped)issues.push("EDGE_OR_CROPPED");
   return {bank:"VCB",kind:"receipt",bankId,when,reference:null,amount,direction:success?direction:null,amountConsensus:amount!==null,identitySupported:issues.length===0,issues:[...new Set(issues)],requiresReview:true};
  }

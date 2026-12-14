@@ -87,7 +87,9 @@ const server=http.createServer((req,res)=>{
    assert.ok(output.includes("VND"),engine+" synthetic currency mismatch");
    assert.ok(Number.isFinite(result.results[i].confidence));
   }
-  const {history,receipt}=result.pipeline;
+  const {history,receipt,evidence}=result.pipeline;
+  // This runner creates synthetic images only; never log evidence from user images.
+  console.log("SYNTHETIC_EVIDENCE "+JSON.stringify(evidence));
   assert.equal(history.rows.length,2,"History layout rows");
   assert.deepEqual(history.rows.map(r=>r.amount),[125000,730000],"History exact signed amounts");
   assert.deepEqual(history.rows.map(r=>r.direction),["out","out"]);
