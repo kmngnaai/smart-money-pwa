@@ -126,9 +126,21 @@
  function syncBackup(snap,uid){return new Promise((resolve,reject)=>{const t=db.transaction("app","readwrite"),o=t.objectStore("app"),a=o.get("state"),b=o.get("cloud-meta"),c=o.get("cloud-first-backup");let err;t.oncomplete=()=>resolve();t.onabort=()=>reject(err||t.error||Error("Không lưu được bản sao trước đồng bộ."));c.onsuccess=()=>{try{const current=C.validate(a.result??C.initial());if(b.result||!window.MoneySync.same(current,snap.state))throw Error("Dữ liệu đã thay đổi; xem lại kế hoạch liên kết.");if(c.result===undefined)o.put({uid,createdAt:new Date().toISOString(),state:current},"cloud-first-backup");else if(c.result.uid!==uid)throw Error("Bản sao trước đồng bộ thuộc tài khoản khác.");}catch(e){err=e;t.abort();}};});}
  async function exportFirstBackup(){const t=db.transaction("app"),saved=await req(t.objectStore("app").get("cloud-first-backup"));if(!saved)throw Error("Chưa có bản sao trước đồng bộ.");exportFile("SmartMoney-before-cloud.json",JSON.stringify(C.validate(saved.state),null,2),"application/json");}
  window.MoneySyncStore={snapshot:syncSnapshot,commit:syncCommit,backup:syncBackup,ready:()=>ready};
+ const fullKeys={state:"state",catalog:K.key,links:K.linkKey,prefs:K.prefKey,templates:MoneyTemplates.key,customTemplates:MoneyTemplates.customKey};
+ function fullBackupTransaction(incoming=null,expected=null){return new Promise((resolve,reject)=>{
+  const t=db.transaction("app",incoming?"readwrite":"readonly"),o=t.objectStore("app"),requests=Object.fromEntries(Object.entries(fullKeys).map(([k,v])=>[k,o.get(v)]));let result,err;
+  t.oncomplete=()=>resolve(result);t.onabort=()=>reject(err||t.error||Error("Không đọc/lưu được bản sao đầy đủ."));t.onerror=()=>{};
+  requests.customTemplates.onsuccess=()=>{try{
+   const B=window.MoneyCategoryBackup,local=B.encode(Object.fromEntries(Object.entries(requests).map(([k,r])=>[k,r.result??(k==="state"?C.initial():k==="prefs"?{}:[])])));
+   if(!incoming){result=local;return;}
+   if(JSON.stringify(local)!==JSON.stringify(expected))throw Error("Dữ liệu đã thay đổi; mở lại bản sao lưu.");
+   result=B.merge(local,incoming).bundle;
+   for(const [k,v] of Object.entries(fullKeys))if(JSON.stringify(local[k])!==JSON.stringify(result[k]))o.put(result[k],v);
+  }catch(e){err=e;t.abort();}};
+ });}
  function exportFile(name,text,mime){const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
  async function start(){
-  try{db=await openDB();state=await read();MoneyCategoryUI.mount(document,db,toast,rows=>{catalog=rows;renderChoices();preview();});ready=true;$("status").textContent="Lưu trên thiết bị · V1.4.0-p2b2";MoneyReport.setPeriod("month");reset();tab("entry");
+  try{db=await openDB();state=await read();MoneyCategoryUI.mount(document,db,toast,rows=>{catalog=rows;renderChoices();preview();});ready=true;$("status").textContent="Lưu trên thiết bị · V1.4.0-p2c";MoneyReport.setPeriod("month");reset();tab("entry");
    $("entryForm").addEventListener("submit",async e=>{e.preventDefault();if(busy||pendingQuick||!categoryConfirmed)return;const amount=C.money($("amount").value);if(!amount){toast("Số tiền không hợp lệ.",true);return;}let timestamp;try{timestamp=entryTimestamp();}catch(e){reportError(e);return;}const r={id:edit?.id||crypto.randomUUID(),type,amount,category,payment,note:$("note").value.trim(),date:timestamp};if(await operate({kind:"save",row:r,edit:!!edit,expected:edit,expectedLink:editLink,customId,categoryConfirmed},"Đã lưu "+fmt(amount)))reset();});
    $("templatePanel").addEventListener("toggle",()=>{if($("templatePanel").open)refreshTemplates();});
    $("templateSelect").addEventListener("change",()=>{$("templateName").value=selectedTemplate()?.name||"";templateButtons();});
@@ -140,6 +152,17 @@
    $("entryDate").addEventListener("input",preview);$("entryDate").addEventListener("change",preview);
    $("cancelEdit").addEventListener("click",()=>reset());for(const b of document.querySelectorAll("[data-type]"))b.addEventListener("click",()=>{if(!busy&&b.dataset.type!==type){if(edit&&!confirm("Bỏ thay đổi đang sửa?"))return;const a=$("amount").value,n=$("note").value,mode=edit?"today":$("entryDateMode").value,d=$("entryDate").value;reset(b.dataset.type);setEntryDate(mode,d);$("amount").value=a;$("note").value=n;preview();}});
    for(const b of document.querySelectorAll("[data-tab]"))b.addEventListener("click",()=>{if(!busy)tab(b.dataset.tab);});for(const b of document.querySelectorAll("[data-period]"))b.addEventListener("click",()=>{MoneyReport.setPeriod(b.dataset.period);report();});for(const id of ["dateFrom","dateTo"])$(id).addEventListener("change",()=>{MoneyReport.setPeriod("custom");report();});$("search").addEventListener("input",history);
+   $("fullBackup").addEventListener("click",async()=>{if(busy||templateBusy)return;try{const b=await fullBackupTransaction();exportFile("SmartMoney-full-"+new Date().toISOString().slice(0,10)+".json",JSON.stringify(b,null,2),"application/json");}catch(e){reportError(e);}});
+   $("fullRestore").addEventListener("change",async e=>{
+    const f=e.target.files[0];e.target.value="";if(!f||busy||templateBusy)return;busy=true;templateBusy=true;preview();templateButtons();
+    try{
+     if(f.size>40*1024*1024)throw Error("Tệp sao lưu đầy đủ quá lớn.");
+     const B=window.MoneyCategoryBackup,incoming=B.validate(JSON.parse(await f.text())),local=await fullBackupTransaction(),plan=B.merge(local,incoming);
+     if(!confirm("Nhập gộp "+incoming.state.rows.length+" giao dịch, "+incoming.catalog.length+" danh mục và "+(incoming.templates.length+incoming.customTemplates.length)+" mẫu? "+plan.attached+" giao dịch hiện có sẽ nhận liên kết danh mục từ tệp. Không ghi đè nội dung khác nhau. Nếu đã bật Cloud, giao dịch và mẫu thường có thể đồng bộ sau khi nhập."))return;
+     const result=await fullBackupTransaction(incoming,local);state=result.state;catalog=result.catalog;links=result.links;categoryPrefs=result.prefs;templates=[...result.templates,...result.customTemplates];renderTemplates();reset();toast("Đã nhập gộp bản sao đầy đủ.");
+     window.dispatchEvent(new Event("money-local-change"));window.dispatchEvent(new Event("money-template-change"));
+    }catch(e){reportError(e);}finally{busy=false;templateBusy=false;preview();templateButtons();if(cloudRefresh)refreshCloudView();}
+   });
    $("backup").addEventListener("click",async()=>{try{state=await read();exportFile("SmartMoney-"+new Date().toISOString().slice(0,10)+".json",JSON.stringify(state,null,2),"application/json");}catch(e){reportError(e);}});
    $("templateBackup").addEventListener("click",async()=>{if(templateBusy)return;templateBusy=true;templateButtons();try{const rows=await templateStore();exportFile("SmartMoney-templates-"+new Date().toISOString().slice(0,10)+".json",JSON.stringify(MoneyTemplates.encodeBackup(rows.filter(r=>!r.customId)),null,2),"application/json");}catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}});
    $("templateRestore").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f||templateBusy)return;templateBusy=true;templateButtons();try{if(f.size>1024*1024)throw Error("Tệp mẫu quá lớn.");const rows=MoneyTemplates.decodeBackup(JSON.parse(await f.text()));if(confirm("Nhập gộp "+rows.length+" mẫu? Không ghi đè mẫu hoặc giao dịch đang có.")){const id=$("templateSelect").value;templates=await templateStore({kind:"merge",rows});renderTemplates(id,true);toast("Đã nhập gộp mẫu (không ghi đè).");window.dispatchEvent(new Event("money-template-change"));}}catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}});
