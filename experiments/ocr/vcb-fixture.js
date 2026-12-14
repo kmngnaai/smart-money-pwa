@@ -1,7 +1,7 @@
 "use strict";
 // Synthetic layout drawn in browser, encoded as PNG and decoded by the actual adapter.
 window.runVcbPipelineProbe=async function(worker){
- const evidence=[];const P=window.VCBParser,L=window.VCBLayout,E=window.VCBEvidence(P),pipe=window.VCBPipeline(L,E,{onEvidence:(kind,input,result)=>evidence.push({kind,input,result})});
+ const evidence=[];const P=window.VCBParser,L=window.VCBLayout,E=window.VCBEvidence(P),pipe=window.VCBPipeline(L,E,{receiptProbe:true,onEvidence:(kind,input,result)=>evidence.push({kind,input,result})});
  const make=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#121212";x.fillRect(0,0,w,h);x.fillStyle="#f5f5f5";x.font="30px sans-serif";return [c,x];};
  const png=c=>new Promise((ok,bad)=>c.toBlob(b=>b?ok(b):bad(Error("PNG encode failed")),"image/png"));
  const [c,x]=make(942,2048);

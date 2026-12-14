@@ -50,6 +50,19 @@ function amountPassScores(expected,actual,reads){
  }
  return out;
 }
+// Fixed per-pass counters; status reports recognized success only, not inferred truth.
+const receiptFields={amountFull:"amount",amountHeadline:"amount",amountTargeted:"amount",bankIdFull:"bankId",bankIdLabelled:"bankId",bankIdNumeric:"bankId",dateFull:"date",dateHeadline:"date",timeFull:"time",timeHeadline:"time",directionFull:"direction",directionTargeted:"direction"};
+function receiptPassScores(expected,actual,reads){
+ const same=Array.isArray(expected)&&expected.length===1&&actual.length===1,truth=same?expected[0]:null,out={};
+ for(const [key,field] of Object.entries(receiptFields)){
+  out[key]=Array.from({length:2},(_,i)=>{
+   const value=reads?.[key]?.[i];
+   return !truth||!Object.hasOwn(truth,field)||truth[field]===null?"uncompared":value===null||value===undefined||value===""?"missing":value===truth[field]?"exact":"wrong";
+  });
+ }
+ for(const key of ["statusFull","statusHeadline","statusTargeted"])out[key]=Array.from({length:2},(_,i)=>reads?.[key]?.[i]==="success"?"recognized_success":"unconfirmed");
+ return out;
+}
 function outside(p){const r=fs.realpathSync(p),rel=path.relative(root,r);assert.ok(rel===".."||rel.startsWith(".."+path.sep)||path.isAbsolute(rel),"Private files must be outside checkout");return r;}
 function sha(p){return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");}
 function deadline(p,ms){let timer;return Promise.race([p,new Promise((_,bad)=>{timer=setTimeout(()=>bad(Error("Timeout")),ms);})]).finally(()=>clearTimeout(timer));}
@@ -108,11 +121,11 @@ async function run(){
    // Playwright passes bytes directly to the local page; no image HTTP endpoint.
    const r=await deadline(page.evaluate(async({base64,mime,kind})=>{
     const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0)),blob=new Blob([bytes],{type:mime});
-    const reads=[];const pipeline=VCBPipeline(VCBLayout,VCBEvidence(VCBParser),{onEvidence:(type,input)=>{if(type==="history")reads.push([...input.amount,...input.amountCheck].map(s=>VCBParser.amount(s)));}}),t=performance.now(),result=await pipeline.scan(blob,kind,window.privateWorker);
-    return {ms:Math.round(performance.now()-t),rows:result.rows,warnings:result.warnings,reads};
+    const reads=[];let receiptReads=null;const evidence=VCBEvidence(VCBParser);const pipeline=VCBPipeline(VCBLayout,evidence,{receiptProbe:true,onEvidence:(type,input)=>{if(type==="history")reads.push([...input.amount,...input.amountCheck].map(s=>VCBParser.amount(s)));else if(type==="receipt")receiptReads=evidence.receiptProbeValues(input);}}),t=performance.now(),result=await pipeline.scan(blob,kind,window.privateWorker);
+    return {ms:Math.round(performance.now()-t),rows:result.rows,warnings:result.warnings,reads,receiptReads};
    },{base64:fs.readFileSync(x.file).toString("base64"),mime:x.mime,kind:x.kind}),240000);
    const metrics=x.expected?score(x.expected,r.rows):null;
-   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length,diagnostics:diagnose(x.expected,r.rows),...(x.kind==="history"?{amountPassScores:amountPassScores(x.expected,r.rows,r.reads)}:{})});
+   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length,diagnostics:diagnose(x.expected,r.rows),...(x.kind==="history"?{amountPassScores:amountPassScores(x.expected,r.rows,r.reads)}:{receiptPassScores:receiptPassScores(x.expected,r.rows,r.receiptReads)})});
   }
   stage="privacy-gate";
   await deadline(page.evaluate(()=>window.privateWorker.terminate()),15000);
@@ -122,5 +135,5 @@ async function run(){
  }catch(e){console.error("PRIVATE_BENCHMARK_BLOCKED stage="+stage+" (no private exception detail printed)");process.exitCode=1;}
  finally{if(browser)await browser.close();if(server?.listening)await new Promise(ok=>server.close(ok));}
 }
-module.exports={score,diagnose,amountPassScores};
+module.exports={score,diagnose,amountPassScores,receiptPassScores};
 if(require.main===module)run();

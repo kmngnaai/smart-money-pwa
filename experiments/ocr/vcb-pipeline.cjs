@@ -1,6 +1,6 @@
 "use strict";
 // Browser-only read-only adapter. The caller owns a single local Tesseract worker.
-function makePipeline(L,E,{onEvidence=null}={}){
+function makePipeline(L,E,{onEvidence=null,receiptProbe=false}={}){
  const maxPixels=16000000;
  function canvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c;}
  async function decode(blob){
@@ -60,7 +60,15 @@ function makePipeline(L,E,{onEvidence=null}={}){
   const headline=await pair(c,box(.12,.18,.88,.35),worker,6);
   const id=await pair(c,box(.04,.82,.96,.89),worker,6);
   const numericId=await pair(c,box(.66,.83,.95,.882),worker,7,{whitelist:"0123456789",pad:24});
-  const input={full,headline,id,numericId},result=E.receipt(input);if(onEvidence)onEvidence("receipt",input,result);
+  const input={full,headline,id,numericId},result=E.receipt(input);
+  // Opt-in diagnostic crops for VCB dark receipts. Never feed these into the acceptance gate yet.
+  if(receiptProbe){
+   input.targetedAmount=await pair(c,box(.27,.246,.73,.296),worker,7,{pad:24});
+   input.targetedStatus=await pair(c,box(.25,.202,.75,.242),worker,7,{pad:24});
+   input.targetedRecipient=await pair(c,box(.055,.392,.94,.445),worker,7,{pad:24});
+   input.targetedTransfer=await pair(c,box(.055,.758,.94,.822),worker,6,{pad:24});
+  }
+  if(onEvidence)onEvidence("receipt",input,result);
   return {kind:"receipt",rows:[result],warnings:[]};
  }
  async function scan(blob,kind,worker){

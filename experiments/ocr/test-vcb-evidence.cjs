@@ -27,3 +27,11 @@ r=E.receipt({...receipt,full:[full,full+"\nGiao dich dang xu ly"]});assert.equal
 r=E.receipt({...receipt,headline:[headline,headline.replace("125,000","126,000")]});assert.equal(r.amount,null);assert.equal(r.identitySupported,false);
 r=E.receipt({...receipt,full:[full,full.replace("Tai khoan nhan DEMO","")]});assert.equal(r.direction,null);assert.equal(r.identitySupported,false);
 console.log("PASS corroboration: missing, conflicting, correlated misread, cropped, contradictory receipt status; all review-only");
+
+const probeInput={...receipt,targetedAmount:["125,000 VND","VND\n125,000"],targetedStatus:["Giao dich thanh cong!","Giao dich dang xu ly"],targetedRecipient:["Tai khoan nhan 9999999999","Tai khoan nhan 9999999999"],targetedTransfer:["Hinh thuc chuyen Chuyen tien trong\nVietcombank","Hinh thuc chuyen Chuyen tien trong"]};
+const pv=E.receiptProbeValues(probeInput);
+assert.deepEqual(pv.amountTargeted,[125000,125000]);assert.deepEqual(pv.statusTargeted,["success",null]);assert.deepEqual(pv.directionTargeted,["out",null]);
+assert.deepEqual(E.receipt(probeInput),E.receipt(receipt));
+assert.deepEqual(E.receiptProbeValues({...probeInput,targetedAmount:["125,000","125,000 VND -"],targetedRecipient:["Unknown","Unknown"]}).amountTargeted,[null,null]);
+assert.deepEqual(E.receiptProbeValues({...probeInput,targetedRecipient:["Unknown","Unknown"]}).directionTargeted,[null,null]);
+console.log("PASS receipt diagnostic candidates do not affect acceptance");

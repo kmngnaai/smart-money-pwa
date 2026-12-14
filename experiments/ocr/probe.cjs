@@ -88,6 +88,8 @@ const server=http.createServer((req,res)=>{
    assert.ok(Number.isFinite(result.results[i].confidence));
   }
   const {history,receipt,evidence}=result.pipeline;
+  const receiptProbe=evidence.find(x=>x.kind==="receipt")?.input;
+  for(const key of ["targetedAmount","targetedStatus","targetedRecipient","targetedTransfer"])assert.ok(Array.isArray(receiptProbe?.[key])&&receiptProbe[key].length===2&&receiptProbe[key].every(s=>typeof s==="string"),"Receipt diagnostic crop "+key);
   // This runner creates synthetic images only; never log evidence from user images.
   console.log("SYNTHETIC_EVIDENCE "+JSON.stringify(evidence));
   assert.equal(history.rows.length,2,"History layout rows");

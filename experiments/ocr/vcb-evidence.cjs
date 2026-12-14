@@ -52,6 +52,22 @@ function makeEvidence(P){
   if(input.clipped)issues.push("EDGE_OR_CROPPED");
   return {bank:"VCB",kind:"receipt",bankId,when,reference:null,amount,direction:success?direction:null,amountConsensus:amount!==null,identitySupported:issues.length===0,issues:[...new Set(issues)],requiresReview:true};
  }
- return {history,receipt};
+ // Diagnostic readers only: do not alter receipt() or promote candidates.
+ function receiptProbeValues(input){
+  const full=group(input,"full"),head=group(input,"headline"),recipient=group(input,"targetedRecipient"),transfer=group(input,"targetedTransfer"),states=group(input,"targetedStatus");
+  const targetedAmount=s=>{let v=String(s??"").trim().replace(/[ \t\r\n]+/g," ");if(/^VND\s/i.test(v))v=v.slice(4)+" VND";return P.amount(v,{signed:false})?.amount??null;};
+  const digits=s=>/^\d{11}$/.test(String(s).trim())?String(s).trim():null;
+  const compact=s=>fold(s).replace(/\s+/g," ");
+  const targetDirection=states.map((s,i)=>status(s)&&/^tai khoan nhan\s*:?\s*\d{6,20}$/.test(compact(recipient[i]))&&/^hinh thuc chuyen\s*:?\s*chuyen tien(?:\s+.*)?$/.test(compact(transfer[i]))?"out":null);
+  return {
+   amountFull:full.map(s=>receiptRow(s).amount),amountHeadline:head.map(s=>receiptRow(s).amount),amountTargeted:group(input,"targetedAmount").map(targetedAmount),
+   bankIdFull:full.map(receiptId),bankIdLabelled:group(input,"id").map(receiptId),bankIdNumeric:group(input,"numericId").map(digits),
+   dateFull:full.map(s=>receiptRow(s).when?.date??null),dateHeadline:head.map(s=>receiptRow(s).when?.date??null),
+   timeFull:full.map(s=>receiptRow(s).when?.time??null),timeHeadline:head.map(s=>receiptRow(s).when?.time??null),
+   directionFull:full.map(s=>status(s)?receiptRow(s).direction:null),directionTargeted:targetDirection,
+   statusFull:full.map(status),statusHeadline:head.map(status),statusTargeted:states.map(status)
+  };
+ }
+ return {history,receipt,receiptProbeValues};
 }
 module.exports=makeEvidence;

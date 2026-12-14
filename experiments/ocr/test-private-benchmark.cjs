@@ -1,5 +1,5 @@
 "use strict";
-const assert=require("node:assert/strict"),{score,diagnose,amountPassScores}=require("./private-benchmark.cjs");
+const assert=require("node:assert/strict"),{score,diagnose,amountPassScores,receiptPassScores}=require("./private-benchmark.cjs");
 const a=[{amount:125000,direction:"out",bankId:"90000000001",date:"2026-02-01",time:"09:10:11"},{amount:730000,reference:null}];
 const b=[{amount:125000,direction:"out",bankId:"90000000002",when:{date:"2026-02-01",time:"09:10:11"}},{amount:730000}];
 const r=score(a,b);assert.equal(r.sameCount,true);assert.deepEqual(r.metrics.amount,{expected:2,compared:2,exact:2});assert.deepEqual(r.metrics.bankId,{expected:1,compared:1,exact:0});assert.deepEqual(r.metrics.reference,{expected:0,compared:0,exact:0});assert.equal(r.metrics.date.exact,1);
@@ -22,3 +22,9 @@ assert.equal(amountPassScores([{amount:125000}],[],[]).originalGray.uncompared,1
 assert.equal(amountPassScores([{amount:125000}],[{}],[[null,null,null]]).originalGray.missing,1);
 assert.ok(!JSON.stringify(pass).includes("125000"));
 console.log("PASS amount pass score counters, no values");
+
+const rs=receiptPassScores([{amount:125000,bankId:"90000000001",direction:"out"}],[{}],{amountTargeted:[125000,126000],bankIdNumeric:["90000000001",null],directionTargeted:["out",null],statusTargeted:["success",null],private:"private-text"});
+assert.deepEqual(rs.amountTargeted,["exact","wrong"]);assert.deepEqual(rs.bankIdNumeric,["exact","missing"]);assert.deepEqual(rs.dateFull,["uncompared","uncompared"]);assert.deepEqual(rs.statusTargeted,["recognized_success","unconfirmed"]);
+assert.ok(!JSON.stringify(rs).includes("125000")&&!JSON.stringify(rs).includes("90000000001")&&!JSON.stringify(rs).includes("private-text"));
+assert.deepEqual(receiptPassScores([{amount:125000}],[],{}).amountTargeted,["uncompared","uncompared"]);
+console.log("PASS receipt per-pass privacy-safe diagnostic status");
