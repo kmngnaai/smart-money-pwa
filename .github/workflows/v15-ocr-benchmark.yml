@@ -8,6 +8,7 @@ permissions:
   contents: read
 jobs:
   compare:
+    name: compare (${{ matrix.engine }}, ${{ matrix.variant }}, ${{ matrix.csp || 'strict' }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -20,6 +21,9 @@ jobs:
           - {engine: chromium, variant: paddle-tiny}
           - {engine: webkit, variant: tess-int}
           - {engine: webkit, variant: paddle-tiny}
+          - {engine: webkit, variant: tess-fast}
+          - {engine: chromium, variant: paddle-tiny, csp: diagnostic-eval}
+          - {engine: webkit, variant: paddle-tiny, csp: diagnostic-eval}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,6 +42,7 @@ jobs:
         env:
           BROWSER: ${{ matrix.engine }}
           OCR_VARIANT: ${{ matrix.variant }}
+          OCR_CSP_MODE: ${{ matrix.csp || 'strict' }}
         run: |
           node --check experiments/ocr/benchmark/run.cjs
           node experiments/ocr/benchmark/run.cjs
