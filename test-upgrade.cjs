@@ -5,9 +5,9 @@ const old=path.resolve(process.env.BASELINE_DIR||""),current=__dirname;
 if(!process.env.BASELINE_DIR||old===current)throw Error("BASELINE_DIR must be the extracted V1.1.1 tree");
 let root=old;const baseline=process.env.BASELINE_VERSION||"1.1.1",oldCache="smart-money-pwa-static-"+(baseline==="1.2"?"1.2.0":baseline);
 const types={".html":"text/html",".js":"application/javascript",".css":"text/css",".png":"image/png",".webmanifest":"application/manifest+json"};
-const server=http.createServer((req,res)=>{const u=new URL(req.url,"http://localhost"),f=path.resolve(root,"."+ (u.pathname==="/"?"/index.html":u.pathname));if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return;}res.setHeader("Content-Type",types[path.extname(f)]||"application/octet-stream");res.setHeader("Cache-Control","no-store");res.end(fs.readFileSync(f));});
+const server=http.createServer((req,res)=>{const u=new URL(req.url,"http://localhost");if(u.pathname==="/observer"){res.setHeader("Content-Type","text/html");res.setHeader("Cache-Control","no-store");res.end("<!doctype html><title>Upgrade observer</title>");return;}if(!u.pathname.startsWith("/app/")){res.writeHead(404).end();return;}const relative=u.pathname.slice(4),f=path.resolve(root,"."+ (relative==="/"?"/index.html":relative));if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return;}res.setHeader("Content-Type",types[path.extname(f)]||"application/octet-stream");res.setHeader("Cache-Control","no-store");res.end(fs.readFileSync(f));});
 async function main(){
- await new Promise(r=>server.listen(0,"127.0.0.1",r));const origin="http://127.0.0.1:"+server.address().port;
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));const host="http://127.0.0.1:"+server.address().port,origin=host+"/app";
  const engine=process.env.BROWSER==="webkit"?webkit:chromium,browser=await engine.launch({headless:true});
  const context=await browser.newContext({viewport:{width:430,height:932},isMobile:true,hasTouch:true,serviceWorkers:"allow"});
  let external=0;await context.route("https://**/*",async r=>{external++;await r.abort();});
@@ -24,22 +24,25 @@ async function main(){
    assert.deepEqual(await snapshot(p),before);
   }
   assert.ok((await p.evaluate(()=>caches.keys())).includes(oldCache));
+  const observer=await context.newPage();await observer.goto(host+"/observer");assert.equal(await observer.evaluate(()=>navigator.serviceWorker.controller),null);
+  await observer.evaluate(async scope=>{const r=await navigator.serviceWorker.getRegistration(scope);window.oldWorker=r.active;},origin+"/");
   root=current;await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r.update();});
   await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return !!r.waiting;},{},{timeout:30000});
   // The old client remains on its old cache until closed; no skipWaiting.
   await p.reload();await p.waitForFunction(v=>document.getElementById("status").textContent==="Lưu trên thiết bị · V"+v,baseline);
   await p.close();
-  p=await context.newPage();await p.goto(origin+"/");await controlled(p);
-  await p.waitForFunction(async oldCache=>{const r=await navigator.serviceWorker.getRegistration();const controller=navigator.serviceWorker.controller;return !!controller&&controller===r.active&&controller.state==="activated"&&!r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.4.0-p2b2")&&!(await caches.keys()).includes(oldCache);},oldCache,{timeout:30000});
-  // Use a fresh document after activation rather than reloading a document
-  // that may have loaded old assets while the worker was activating.
-  const activated=p;
+  // Observe from outside the app scope. Opening an app document during
+  // activation can start another old client and re-register its worker.
+  await observer.waitForFunction(async ({scope,oldCache})=>{
+   const r=await navigator.serviceWorker.getRegistration(scope);
+   return window.oldWorker?.state==="redundant"&&r?.active?.state==="activated"&&!r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.4.0-p2b2")&&!(await caches.keys()).includes(oldCache);
+  },{scope:origin+"/",oldCache},{timeout:30000});
   p=await context.newPage();await p.goto(origin+"/?after-activation=1");await controlled(p);await p.waitForFunction(()=>window.MoneySyncStore?.ready());
   const actual=await p.locator("#status").textContent();
   if(actual!=="Lưu trên thiết bị · V1.4.0-p2b2"){
    console.error("Upgrade diagnostics",await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(),keys=await caches.keys(),cache=await caches.open("smart-money-pwa-static-1.4.0-p2b2"),cached=await cache.match("./app.js"),served=await fetch("./app.js");const version=s=>s.match(/Lưu trên thiết bị · V[^"]+/)?.[0];return {keys,active:r.active?.state,controller:navigator.serviceWorker.controller?.state,cached:cached?version(await cached.text()):null,served:version(await served.text())};}));
   }
-  assert.equal(actual,"Lưu trên thiết bị · V1.4.0-p2b2");await activated.close();assert.deepEqual(await snapshot(p),before);
+  assert.equal(actual,"Lưu trên thiết bị · V1.4.0-p2b2");assert.ok(!(await p.evaluate(()=>caches.keys())).includes(oldCache));await observer.close();assert.deepEqual(await snapshot(p),before);
   if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1"||baseline==="1.3.0-p2b2"||baseline==="1.4.0-p0-ui")){await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption({label:"existing template · Chi · 3.000 đ"});await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"3000");assert.deepEqual(await snapshot(p),before);await p.locator("#amount").fill("");}
   await tab(p,"settings");assert.equal(await p.locator("#cloudStatus").textContent(),"Chưa đăng nhập.");assert.equal(await p.locator("#keypadSide").count(),0);
   console.log("PASS exact V"+baseline+" state after worker activation");
