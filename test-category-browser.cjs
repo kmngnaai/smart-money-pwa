@@ -48,6 +48,15 @@ async function main(){
   q.on("dialog",d=>d.accept());await q.locator(".record").filter({hasText:"Synthetic books"}).getByRole("button",{name:"Xóa"}).click();await rowCount(q,1);
   const finalLinks=await q.evaluate(()=>new Promise((resolve,reject)=>{const r=indexedDB.open("smart-money-pwa-v1",1);r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,t=db.transaction("app"),a=t.objectStore("app").get("custom-category-links-v1");t.oncomplete=()=>{db.close();resolve(a.result);};t.onabort=()=>reject(t.error);};}));
   assert.deepEqual(finalLinks,[]);assert.equal((await snap(q)).state.rows[0].id,saved.id);assert.equal((await snap(q)).state.rows[0].amount,14000);assert.equal(external,0);console.log("PASS custom assignment, rename/archive history, old-client edit review, explicit reclassification and atomic deletion");
+  await tab(q,"settings");await q.evaluate(()=>{const create=URL.createObjectURL;URL.createObjectURL=function(blob){window.__fullBackup=blob.text();return create.call(URL,blob);};HTMLAnchorElement.prototype.click=function(){};});await q.locator("#fullBackup").click();await q.waitForFunction(()=>!!window.__fullBackup);const bundle=JSON.parse(await q.evaluate(()=>window.__fullBackup));assert.equal(bundle.format,"smart-money-full-backup-v1");assert.equal(bundle.state.rows.length,1);assert.equal(bundle.catalog.length,2);assert.equal(bundle.customTemplates.length,1);assert.equal(bundle.templates.length,0);
+  const fresh=await browser.newContext({serviceWorkers:"block",viewport:{width:430,height:932},isMobile:true,hasTouch:true});await fresh.route("https://**/*",r=>{external++;return r.abort();});try{
+   const z=await fresh.newPage();await z.goto(origin);await z.waitForFunction(()=>window.MoneySyncStore?.ready());await tab(z,"settings");z.on("dialog",d=>d.accept());
+   const restore=async(data,msg)=>{await z.locator("#fullRestore").setInputFiles({name:"synthetic-full.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))});await z.waitForFunction(msg=>document.getElementById("toast").textContent.includes(msg),msg);};
+   await restore(bundle,"Đã nhập gộp bản sao đầy đủ");assert.deepEqual((await snap(z)).state,bundle.state);
+   await restore(bundle,"Đã nhập gộp bản sao đầy đủ");assert.deepEqual((await snap(z)).state,bundle.state);
+   await restore({...bundle,catalog:bundle.catalog.map((c,i)=>i===0?{...c,name:"Conflict"}:c)},"Xung đột danh mục");assert.deepEqual((await snap(z)).state,bundle.state);
+   await tab(z,"entry");await z.locator("#templatePanel summary").click();await z.locator("#templateSelect").selectOption({label:"Synthetic custom template · Chi · 5.000 đ · Synthetic books (thiết bị)"});await z.locator("#templateLoad").click();assert.equal(await z.locator("#amount").inputValue(),"5000");assert.deepEqual((await snap(z)).state,bundle.state);
+  }finally{await fresh.close();}assert.equal(external,0);console.log("PASS full backup actual export/import, repeat, conflict and custom template restoration");
  }finally{await ct.close();await browser.close();server.close();}
 }
 main().catch(e=>{console.error(e);server.close();process.exitCode=1;});
