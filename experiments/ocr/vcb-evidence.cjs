@@ -1,0 +1,54 @@
+"use strict";
+// Evidence gate: all required reads must be valid and agree. Agreement is NOT user confirmation.
+function makeEvidence(P){
+ const fold=s=>String(s).normalize("NFD").replace(/\p{M}/gu,"").replace(/đ/gi,"d").toLowerCase().trim();
+ const lines=s=>String(s??"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const one=a=>{const k=[...new Map(a.filter(x=>x!==null).map(x=>[JSON.stringify(x),x])).values()];return k.length===1?k[0]:null;};
+ const bank=s=>one([...String(s??"").matchAll(/\bMBVCB\.(\d{11})\./gi)].map(x=>x[1]));
+ const ref=s=>one(lines(s).map(x=>/^so tham chieu:\s*(\d{4,8})\s*-\s*(\d{4,8})$/.exec(fold(x))).filter(Boolean).map(x=>x[1]+"-"+x[2]));
+ const date=s=>one(lines(s).map(P.historyDate).filter(Boolean));
+ const signed=s=>{const a=lines(s);return a.length===1?P.amount(a[0]):null;};
+ function compare(label,reads,read,issues,min){
+  const arr=Array.isArray(reads)?reads:[],v=arr.map(read);
+  const keys=new Set(v.filter(x=>x!==null&&x!==undefined).map(x=>JSON.stringify(x)));
+  if(keys.size>1){issues.push(label+"_CONFLICT");return null;}
+  if(arr.length<min||v.some(x=>x===null||x===undefined)||keys.size!==1){issues.push(label+"_UNCONFIRMED");return null;}
+  return v[0];
+ }
+ const group=(x,k)=>Array.isArray(x[k])?x[k]:[];
+ function history(input){
+  const issues=[];
+  const wide=group(input,"wide");
+  // Two wide reads and two narrow reads; do not vote away a contradictory digit.
+  const combined=k=>[...wide,...group(input,k)];
+  const bankId=compare("BANK_ID",combined("id"),bank,issues,4);
+  const when=compare("DATE",combined("date"),date,issues,4);
+  const reference=compare("REFERENCE",combined("reference"),ref,issues,4);
+  const a=compare("AMOUNT",group(input,"amount"),signed,issues,2);
+  if(wide.length!==2||["id","date","reference","amount"].some(k=>group(input,k).length!==2))issues.push("MISSING_EVIDENCE_GROUP");
+  if(input.clipped)issues.push("EDGE_OR_CROPPED");
+  if(input.ambiguous)issues.push("AMBIGUOUS_LAYOUT");
+  return {bank:"VCB",kind:"history",bankId,when,reference,amount:a?.amount??null,direction:a?.direction??null,amountConsensus:a!==null,identitySupported:issues.length===0,issues:[...new Set(issues)],requiresReview:true};
+ }
+ // Parse each receipt separately, never promote a value from only one pass.
+ const receiptRow=s=>P.parseReceipt(String(s??"")).rows[0];
+ const receiptId=s=>one([...fold(s).matchAll(/(?:^|\n)ma giao dich\s*:?\s*(\d{11})(?=\s|$)/g)].map(x=>x[1]));
+ const status=s=>{
+  const a=fold(s);
+  if(/\bgiao dich\s+(?:khong thanh cong|that bai|dang xu ly|cho xu ly|da huy|bi huy|chua thanh cong|khong hoan tat)\b/.test(a))return null;
+  return lines(a).filter(x=>/^giao dich thanh cong!?$/.test(x)).length===1?"success":null;
+ };
+ function receipt(input){
+  const issues=[],full=group(input,"full"),head=group(input,"headline"),id=group(input,"id");
+  const bankId=compare("BANK_ID",[...full,...id],receiptId,issues,4);
+  const when=compare("DATE",[...full,...head],s=>receiptRow(s).when,issues,4);
+  const amount=compare("AMOUNT",[...full,...head],s=>receiptRow(s).amount,issues,4);
+  const success=compare("SUCCESS",[...full,...head],status,issues,4);
+  const direction=compare("DIRECTION",full,s=>status(s)?receiptRow(s).direction:null,issues,2);
+  if([full,head,id].some(x=>x.length!==2))issues.push("MISSING_EVIDENCE_GROUP");
+  if(input.clipped)issues.push("EDGE_OR_CROPPED");
+  return {bank:"VCB",kind:"receipt",bankId,when,reference:null,amount,direction:success?direction:null,amountConsensus:amount!==null,identitySupported:issues.length===0,issues:[...new Set(issues)],requiresReview:true};
+ }
+ return {history,receipt};
+}
+module.exports=makeEvidence;

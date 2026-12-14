@@ -23,6 +23,7 @@ for(const lang of ["vie","eng"]){
  files.set("/lang/"+lang+".traineddata.gz",path.join(dir,picked));
 }
 for(const f of files.values())assert.ok(fs.statSync(f).isFile(),"Missing asset");
+const browserModules=new Map([["/vcb-parser.js",["VCBParser","vcb-parser.cjs"]],["/vcb-layout.js",["VCBLayout","vcb-layout.cjs"]],["/vcb-evidence.js",["VCBEvidence","vcb-evidence.cjs"]],["/vcb-pipeline.js",["VCBPipeline","vcb-pipeline.cjs"]]]);
 const unexpected=[],hits=[];
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1"),p=url.pathname;
@@ -30,8 +31,10 @@ const server=http.createServer((req,res)=>{
  res.setHeader("Cache-Control","no-store");
  res.setHeader("X-Content-Type-Options","nosniff");
  if(req.method!=="GET"){unexpected.push(req.method+" "+p);res.writeHead(405).end();return;}
- if(p==="/"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end('<!doctype html><meta charset="utf-8"><title>Private-free OCR probe</title><script src="/tesseract.min.js"></script>');return;}
+ if(p==="/"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end('<!doctype html><meta charset="utf-8"><title>Private-free OCR probe</title><script src="/tesseract.min.js"></script><script src="/vcb-parser.js"></script><script src="/vcb-layout.js"></script><script src="/vcb-evidence.js"></script><script src="/vcb-pipeline.js"></script><script src="/vcb-fixture.js"></script>');return;}
  if(p==="/favicon.ico"){res.writeHead(204).end();return;}
+ if(browserModules.has(p)){const [name,file]=browserModules.get(p);res.setHeader("Content-Type","text/javascript; charset=utf-8");res.end("window."+name+"=(function(){const module={exports:{}};\n"+fs.readFileSync(path.join(__dirname,file),"utf8")+"\nreturn module.exports;})();");return;}
+ if(p==="/vcb-fixture.js"){res.setHeader("Content-Type","text/javascript; charset=utf-8");res.end(fs.readFileSync(path.join(__dirname,"vcb-fixture.js"),"utf8"));return;}
  const f=files.get(p);
  if(!f){unexpected.push(p);res.writeHead(404).end();return;}
  hits.push(p);
@@ -73,9 +76,10 @@ const server=http.createServer((req,res)=>{
      const t=performance.now(),r=await worker.recognize(canvas);
      results.push({text:r.data.text,confidence:r.data.confidence,ms:Math.round(performance.now()-t)});
     }
-    return {startupMs,results};
+    const pipeline=await window.runVcbPipelineProbe(worker);
+    return {startupMs,results,pipeline};
    }finally{await worker.terminate();}
-  }),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("OCR probe timed out")),90000);})]);
+  }),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("OCR probe timed out")),180000);})]);
   assert.equal(result.results.length,2);
   for(const [i,amount] of ["125,000","730,000"].entries()){
    const output=result.results[i].text.replace(/\s+/g," ");
@@ -83,6 +87,17 @@ const server=http.createServer((req,res)=>{
    assert.ok(output.includes("VND"),engine+" synthetic currency mismatch");
    assert.ok(Number.isFinite(result.results[i].confidence));
   }
+  const {history,receipt}=result.pipeline;
+  assert.equal(history.rows.length,2,"History layout rows");
+  assert.deepEqual(history.rows.map(r=>r.amount),[125000,730000],"History exact signed amounts");
+  assert.deepEqual(history.rows.map(r=>r.direction),["out","out"]);
+  assert.deepEqual(history.rows.map(r=>r.bankId),["90000000001","90000000002"],"History exact corroborated IDs");
+  assert.deepEqual(history.rows.map(r=>r.reference),["1234-56789","1234-56790"],"History exact references");
+  assert.deepEqual(history.rows.map(r=>r.when?.time),["09:10:11","09:10:12"]);
+  assert.ok(history.rows.every(r=>r.identitySupported&&r.requiresReview),"History evidence gate: "+JSON.stringify(history.rows.map(r=>r.issues)));
+  assert.equal(receipt.rows.length,1);
+  const r=receipt.rows[0];assert.equal(r.amount,125000,"Receipt exact amount");assert.equal(r.bankId,"90000000003","Receipt exact ID");assert.equal(r.when?.date,"2026-02-08");assert.equal(r.direction,"out");assert.ok(r.identitySupported&&r.requiresReview,"Receipt gate: "+JSON.stringify(r.issues));
+  console.log("PASS synthetic PNG decode -> layout -> local OCR -> parser/evidence (history + receipt, review only)");
   assert.deepEqual(external,[],"External browser requests");
   assert.deepEqual(unexpected,[],"Unexpected local requests");
   assert.deepEqual(errors,[],"Browser page errors");

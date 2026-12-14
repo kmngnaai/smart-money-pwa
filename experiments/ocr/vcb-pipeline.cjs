@@ -1,0 +1,58 @@
+"use strict";
+// Browser-only read-only adapter. The caller owns a single local Tesseract worker.
+function makePipeline(L,E){
+ const maxPixels=16000000;
+ function canvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c;}
+ async function decode(blob){
+  if(!(blob instanceof Blob)||!["image/png","image/jpeg","image/webp"].includes(blob.type)||blob.size>15*1024*1024)throw Error("Unsupported image");
+  const url=URL.createObjectURL(blob);
+  try{const im=new Image();await new Promise((ok,bad)=>{im.onload=ok;im.onerror=()=>bad(Error("Image decode failed"));im.src=url;});
+   const w=im.naturalWidth,h=im.naturalHeight;if(w<250||h<400||w*h>maxPixels)throw Error("Image dimensions out of range");
+   const c=canvas(w,h);c.getContext("2d").drawImage(im,0,0);return c;
+  }finally{URL.revokeObjectURL(url);}
+ }
+ function rgb(c){const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data,out=new Uint8Array(c.width*c.height*3);for(let i=0,j=0;i<d.length;i+=4){out[j++]=d[i];out[j++]=d[i+1];out[j++]=d[i+2];}return out;}
+ function prepare(c,box,threshold){
+  if(!box)return null;const [x,y,x2,y2]=box.map(Math.round),w=x2-x,h=y2-y;
+  if(x<0||y<0||x2>c.width||y2>c.height||w<=0||h<=0)return null;
+  const scale=Math.min(2,Math.sqrt(maxPixels/(w*h))),t=canvas(Math.floor(w*scale),Math.floor(h*scale)),ctx=t.getContext("2d");
+  ctx.drawImage(c,x,y,w,h,0,0,t.width,t.height);
+  const img=ctx.getImageData(0,0,t.width,t.height),d=img.data;
+  for(let i=0;i<d.length;i+=4){const gray=.299*d[i]+.587*d[i+1]+.114*d[i+2],v=threshold?(gray>120?0:255):255-Math.min(255,Math.max(0,(gray-20)*1.3));d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;}
+  ctx.putImageData(img,0,0);return t;
+ }
+ async function pair(c,box,worker,psm){
+  if(!box)return ["",""];const out=[];
+  for(const threshold of [false,true]){const t=prepare(c,box,threshold);if(!t){out.push("");continue;}
+   await worker.setParameters({tessedit_pageseg_mode:String(psm)});
+   try{const r=await worker.recognize(t);out.push(r.data.text.trim());}finally{t.width=t.height=1;}
+  }return out;
+ }
+ async function history(c,worker){
+  const w=c.width,h=c.height,layout=L.detectLayout(rgb(c),w,h),rows=[];
+  if(layout.rows.length>80)throw Error("Too many candidate rows");
+  for(const r of layout.rows){
+   const wideBox=[Math.floor(w*.025),r.top,Math.floor(w*.62),r.bottom];
+   const referenceBox=[Math.floor(w*.025),Math.max(r.top,r.bottom-Math.round(w*.14)),Math.floor(w*.62),r.bottom];
+   const input={wide:await pair(c,wideBox,worker,6),id:await pair(c,r.idBox,worker,7),date:await pair(c,r.dateBox,worker,7),reference:await pair(c,referenceBox,worker,6),amount:await pair(c,r.amountBox,worker,7),clipped:r.edgeTop||r.edgeBottom,ambiguous:r.ambiguous};
+   rows.push(E.history(input));
+  }
+  return {kind:"history",rows,warnings:rows.length?[]:["NO_LAYOUT_ROWS"]};
+ }
+ async function receipt(c,worker){
+  const w=c.width,h=c.height,box=(x,y,x2,y2)=>[Math.floor(x*w),Math.floor(y*h),Math.floor(x2*w),Math.floor(y2*h)];
+  // VCB dark receipt template; no auto classification or inference from color.
+  const full=await pair(c,box(.02,.04,.98,.91),worker,6);
+  const headline=await pair(c,box(.12,.18,.88,.35),worker,6);
+  const id=await pair(c,box(.04,.82,.96,.89),worker,6);
+  return {kind:"receipt",rows:[E.receipt({full,headline,id})],warnings:[]};
+ }
+ async function scan(blob,kind,worker){
+  if(!["history","receipt"].includes(kind))throw Error("Choose image type");
+  const c=await decode(blob);
+  try{return kind==="history"?await history(c,worker):await receipt(c,worker);}
+  finally{c.width=c.height=1;}
+ }
+ return {scan};
+}
+module.exports=makePipeline;

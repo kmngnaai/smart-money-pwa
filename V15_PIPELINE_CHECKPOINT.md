@@ -1,0 +1,9 @@
+# V1.5 corroboration and browser pipeline candidate — gate OPEN
+
+Baseline exact 1eb8fa130e793a5c62fa1aeaf2d17383be46c4b3, CI 49213224523 3/3 PASS. Main V1.4.0 unchanged. User requested continue OCR and P3 only after identity gate.
+
+Private native wide-context recheck of the original four images (not browser WASM): three history left-column OCR reads yielded 13 syntactically valid IDs, 10/13 matched manually transcribed original IDs in sequence; all 14 visible references matched (including cropped observations). Receipt full-image native OCR read amount, date, success and recipient/transfer labels, but did not read the exact bank ID. These are independent preliminary measurements, not a complete private integration test. No actual images, names, account numbers, OCR text, IDs or references in repository.
+
+New strict review-only evidence module: require both wide and narrow reads for history ID/date/reference, two signed amount reads, no missing group, clipped or ambiguous layout. Receipt requires independent full/headline/ID reads, consistent explicit success, direction and amount/date/ID; contradictory status or missing pass holds. Agreement is not proof, no automatic user approval. No dedup or ledger writes.
+
+Browser experimental adapter decodes local PNG/JPEG/WebP Blob, limits geometry, uses existing layout and Tesseract worker, crops two preprocessing variants, then evidence/parser. User-selected type only. Existing synthetic OCR probe kept; additional synthetic history/receipt PNG pipeline strict assertions and external-network checks added. No production runtime integration, no deployment. Tests authored but new CI not yet observed; local npm unavailable. Receipt region thresholds template-specific, no iPhone/real browser private test yet. P3 still blocked until complete identity/duplicate evidence incl. cropped observations and repeat-import benchmark. Do not weaken tests to manufacture PASS.
