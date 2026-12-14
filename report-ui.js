@@ -9,23 +9,23 @@ const MoneyReport = (function reportFactory(X){
  const dateText=s=>s.split("-").reverse().join("/");
  function syncDates(){for(const id of ["dateFrom","dateTo"]){const v=$(id).value;$(id+"Text").textContent=v?dateText(v):"dd/mm/yyyy";}}
  function progress(n,max,cls,label){const p=el("progress",undefined,cls);p.max=max;p.value=Math.abs(n);p.setAttribute("aria-label",label+" "+fmt(n));return p;}
- function render(rows){
+ function render(rows,classify=null){
   try{
    if(active!=="custom"){const p=X.preset(active);$("dateFrom").value=p.from;$("dateTo").value=p.to;}
    syncDates();
-   const from=$("dateFrom").value,to=$("dateTo").value,t=X.summarize(rows,from,to);
+   const from=$("dateFrom").value,to=$("dateTo").value,t=X.summarize(rows,from,to,new Date(),classify);
    $("reportError").hidden=true;$("reportContent").hidden=false;$("periodLabel").textContent=dateText(from)+" – "+dateText(to);
    for(const k of ["income","expense","net","today"])$(k).textContent=fmt(t[k]);$("net").classList.toggle("negative",t.net<0);$("count").textContent=String(t.count);
    const root=$("comparison");root.replaceChildren();const max=Math.max(t.income,t.expense,Math.abs(t.net),1);
    for(const [title,n,cl] of [["Thu",t.income,"income-bar"],["Chi",t.expense,"expense-bar"],["Chênh lệch",t.net,t.net<0?"expense-bar":"net-bar"]]){
     const line=el("div",undefined,"chart-line"),label=el("div",undefined,"between");label.append(el("span",title),el("strong",fmt(n)));line.append(label,progress(n,max,cl,title));root.append(line);
    }
-   const donut=$("donut"),groups=$("groups");donut.replaceChildren();groups.replaceChildren();const parts=Object.entries(t.groups).sort((a,b)=>b[1]-a[1]);
+   const donut=$("donut"),groups=$("groups");donut.replaceChildren();groups.replaceChildren();const parts=(t.groupDetails||Object.entries(t.groups).map(([name,amount])=>({name,amount}))).sort((a,b)=>b.amount-a.amount);
    if(!parts.length)donut.append(el("p","Chưa có khoản chi trong kỳ.","muted"));
    else{
     const chart=svg("svg",{viewBox:"0 0 160 160",role:"img","aria-label":"Biểu đồ chi theo danh mục"}),r=58,c=2*Math.PI*r;let offset=0;
     chart.append(svg("circle",{cx:80,cy:80,r,fill:"none",stroke:"#dbe4f0","stroke-width":24}));
-    parts.forEach(([name,n],i)=>{const color=palette[i%palette.length],length=n/t.expense*c;
+    parts.forEach(({name,amount:n,color:customColor},i)=>{const color=customColor||palette[i%palette.length],length=n/t.expense*c;
      chart.append(svg("circle",{cx:80,cy:80,r,fill:"none",stroke:color,"stroke-width":24,"stroke-dasharray":length+" "+Math.max(0,c-length),"stroke-dashoffset":-offset,transform:"rotate(-90 80 80)"}));offset+=length;
      const line=el("div",undefined,"legend-row"),dot=svg("svg",{viewBox:"0 0 12 12",width:12,height:12,"aria-hidden":"true"});dot.append(svg("circle",{cx:6,cy:6,r:5,fill:color}));
      line.append(dot,el("span",name+" · "+new Intl.NumberFormat("vi-VN",{maximumFractionDigits:1}).format(n/t.expense*100)+"%"),el("strong",fmt(n)));groups.append(line);

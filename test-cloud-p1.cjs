@@ -21,8 +21,14 @@ async function testMoneyCloud(make) {
     return response(200,corrupt?{format:99}:data,etag);
   };
   let templateData=null,templateTag="t0",templateWrites=0,templateDeny=false,templateCorrupt=false;
+  let categoryData=null,categoryTag="c0",categoryWrites=0;
   const originalFetcher=fetcher;
   const combined=async(url,opt)=>{
+    if(url.includes("/custom-category-data-v1.json?")){
+      assert(url.startsWith("https://demo.asia-southeast1.firebasedatabase.app/users/owner/custom-category-data-v1.json?auth="),"wrong category endpoint");
+      if(opt.method==="PUT"){if(opt.headers["if-match"]!==categoryTag)return response(412,categoryData,categoryTag);categoryData=JSON.parse(opt.body);categoryTag="c1";categoryWrites++;return response(200,categoryData,categoryTag);}
+      assert(opt.headers["X-Firebase-ETag"]==="true","missing category ETag");return response(200,categoryData,categoryTag);
+    }
     if(!url.includes("/entry-templates-v1.json?"))return originalFetcher(url,opt);
     assert(url.startsWith("https://demo.asia-southeast1.firebasedatabase.app/users/owner/entry-templates-v1.json?auth="),"wrong template endpoint");
     if(templateDeny)return response(403,{});
@@ -53,6 +59,8 @@ async function testMoneyCloud(make) {
   await c.writeTemplates("owner",[{id:"synthetic"}],"t0");assert(templateWrites===1,"template write");
   assert((await c.readTemplates("owner")).rows[0].id==="synthetic","template readback");
   assert(JSON.stringify(data)===ledger&&writes===ledgerWrites,"ledger unchanged by template transport");
+  await rejects(()=>c.readCategories("other"),"mismatch");assert((await c.readCategories("owner")).data===null,"empty category read");
+  await rejects(()=>c.writeCategories("owner",{},"stale"),"thay đổi");await c.writeCategories("owner",{catalog:[],links:[],customTemplates:[]},"c0");assert(categoryWrites===1,"category write");assert((await c.readCategories("owner")).data.catalog.length===0,"category readback");assert(JSON.stringify(data)===ledger&&writes===ledgerWrites&&templateWrites===1,"legacy paths unchanged");
   c.signOut();await rejects(()=>c.read(),"login required");await rejects(()=>c.readTemplates("owner"),"mismatch");
   return "PASS: login guard, UID mismatch, empty read, empty upload guard, ETag conflict, initial upload/readback, idempotence, existing-data guard, refresh, invalid format, network failure, sign-out";
 }

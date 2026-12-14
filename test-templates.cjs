@@ -28,3 +28,13 @@ assert.deepEqual(T.apply([a],{kind:"merge",rows:[]}),[a]);
 assert.throws(()=>C.validate(T.encodeBackup([a])));
 console.log("PASS separate template backup format, roundtrip, idempotence, conflict/limit rejection, ledger isolation");
 console.log("PASS template validation, CRUD, stale conflict, duplicate, limit, schema isolation");
+
+{
+ const C=require("./core.js"),T=require("./templates.js"),cat={id:"custom:synthetic",type:"Chi",archived:false},r={id:"custom-template-test",name:"Synthetic custom",type:"Chi",amount:1234,category:"Khác",payment:C.pays[0],note:"",customId:cat.id};
+ const rows=T.applyCustom([],{kind:"add",row:r},[cat]);assert.deepEqual(rows,[r]);
+ assert.equal(T.customCategory(r,[cat]).id,cat.id);assert.equal(T.customCategory(r,[{...cat,archived:true}]),null);
+ assert.throws(()=>T.applyCustom([],{kind:"add",row:r},[]));assert.throws(()=>T.applyCustom(rows,{kind:"update",expected:{...r,amount:1},row:r},[cat]));
+ assert.deepEqual(T.applyCustom(rows,{kind:"delete",expected:r},[]),[]);
+ assert.throws(()=>T.validateCustom([{...r,category:"Ăn uống"}]));assert.equal(T.validate(rows)[0].customId,undefined);
+ console.log("PASS isolated custom templates, archived/missing guard, stale edit, delete");
+}

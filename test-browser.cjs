@@ -6,7 +6,7 @@ const server=http.createServer((req,res)=>{const url=new URL(req.url,"http://loc
 async function main(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));const origin="http://127.0.0.1:"+server.address().port;
  const engine=process.env.BROWSER==="webkit"?webkit:chromium,browser=await engine.launch({headless:true});
- let remote=null,version=0,writes=0,templateRemote=null,templateVersion=0,templateWrites=0,templateDenied=false;
+ let remote=null,version=0,writes=0,templateRemote=null,templateVersion=0,templateWrites=0,templateDenied=false,categoryRemote=null,categoryVersion=0,categoryWrites=0,categoryDenied=false;
  const contexts=[];
  async function device(hash=""){
   const context=await browser.newContext({serviceWorkers:"block",viewport:{width:430,height:932},isMobile:true,hasTouch:true});contexts.push(context);const page=await context.newPage();let offline=false,refreshGate=null;
@@ -20,6 +20,11 @@ async function main(){
     headers.etag='"'+templateVersion+'"';if(templateDenied){await send(403,{});return;}
     if(method==="GET"){await send(200,templateRemote);return;}
     if(method==="PUT"){if(q.headers()["if-match"]!==headers.etag){await send(412,templateRemote);return;}templateRemote=q.postDataJSON();templateVersion++;templateWrites++;headers.etag='"'+templateVersion+'"';await send(200,templateRemote);return;}
+   }
+   if(url.includes("/users/owner/custom-category-data-v1.json?auth=")){
+    headers.etag='"'+categoryVersion+'"';if(categoryDenied){await send(403,{});return;}
+    if(method==="GET"){await send(200,categoryRemote);return;}
+    if(method==="PUT"){if(q.headers()["if-match"]!==headers.etag){await send(412,categoryRemote);return;}categoryRemote=q.postDataJSON();categoryVersion++;categoryWrites++;headers.etag='"'+categoryVersion+'"';await send(200,categoryRemote);return;}
    }
    if(!url.includes("/users/owner/money-v1.json?auth=")){await send(403,{});return;}
    if(method==="GET"){await send(200,remote);return;}
@@ -104,16 +109,16 @@ async function main(){
   const beforeTemplate=await snap(p),beforeWrites=writes;
   await p.locator("#amount").fill("4k");await p.locator("#note").fill("synthetic template note");
   await p.locator("#templatePanel summary").click();await p.locator("#templateName").fill("Synthetic template");await p.locator("#templateName").press("Enter");assert.deepEqual(await snap(p),beforeTemplate);
-  await p.locator("#templateAdd").click();await p.waitForFunction(()=>document.getElementById("templateSelect").value!=="");const tid=await p.locator("#templateSelect").inputValue();assert.deepEqual(await snap(p),beforeTemplate);assert.equal(writes,beforeWrites);
-  await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());await status(p);await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption(tid);await p.locator("#entryDateMode").selectOption("yesterday");await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"4000");assert.equal(await p.locator("#note").inputValue(),"synthetic template note");assert.equal(await p.locator("#entryDateMode").inputValue(),"yesterday");assert.deepEqual((await snap(p)).state,beforeTemplate.state);
-  await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption(tid);await p.locator("#templateName").fill("Renamed synthetic");await p.locator("#templateUpdate").click();await p.waitForFunction(()=>document.getElementById("templateSelect").selectedOptions[0]?.textContent.includes("Renamed synthetic"));
+  await p.locator("#templateAdd").click();await p.waitForFunction(()=>document.getElementById("templateSelect").value!=="");const optionId=await p.locator("#templateSelect").inputValue();const savedTemplates=await p.evaluate(()=>window.MoneyTemplateStore.snapshot());assert.equal(savedTemplates.rows.length,1);const tid=savedTemplates.rows[0].id;assert.equal(optionId,"legacy:"+tid);assert.deepEqual(await snap(p),beforeTemplate);assert.equal(writes,beforeWrites);
+  await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());await status(p);await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption(optionId);await p.locator("#entryDateMode").selectOption("yesterday");await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"4000");assert.equal(await p.locator("#note").inputValue(),"synthetic template note");assert.equal(await p.locator("#entryDateMode").inputValue(),"yesterday");assert.deepEqual((await snap(p)).state,beforeTemplate.state);
+  await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption(optionId);await p.locator("#templateName").fill("Renamed synthetic");await p.locator("#templateUpdate").click();await p.waitForFunction(()=>document.getElementById("templateSelect").selectedOptions[0]?.textContent.includes("Renamed synthetic"));
   // Capture the actual JSON Blob and download filename without relying on OS download UI.
   await tab(p,"settings");await p.evaluate(()=>{const original=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;window.templateDownload=null;URL.createObjectURL=function(blob){window.templateDownload={blob};return original.call(URL,blob);};HTMLAnchorElement.prototype.click=function(){if(window.templateDownload&&this.download.startsWith("SmartMoney-templates-")){window.templateDownload.name=this.download;return;}return click.call(this);};});
   await p.locator("#templateBackup").click();await p.waitForFunction(()=>!!window.templateDownload?.name);
   const exported=await p.evaluate(async()=>({name:window.templateDownload.name,data:JSON.parse(await window.templateDownload.blob.text())}));
   assert.match(exported.name,/^SmartMoney-templates-.*\.json$/);assert.equal(exported.data.format,"smart-money-entry-templates-v1");assert.equal(exported.data.templates.length,1);assert.equal(exported.data.templates[0].id,tid);assert.equal(exported.data.templates[0].name,"Renamed synthetic");assert.deepEqual((await snap(p)).state,beforeTemplate.state);
   await tab(p,"entry");await p.locator("#templateLoad").click();await p.locator("#save").click();await waitRows(p,4);await status(p);assert.equal(JSON.parse(remote.json).rows.filter(r=>r.note==="synthetic template note"&&r.amount===4000).length,1);
-  await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption(tid);await p.locator("#templateDelete").click();await p.waitForFunction(()=>document.getElementById("templateSelect").options.length===1);assert.equal((await snap(p)).state.rows.length,4);
+  await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption(optionId);await p.locator("#templateDelete").click();await p.waitForFunction(()=>document.getElementById("templateSelect").options.length===1);assert.equal((await snap(p)).state.rows.length,4);
   await tab(q,"entry");await q.locator("#templatePanel summary").click();assert.equal(await q.locator("#templateSelect").locator("option").count(),1);
   const c=await device(),z=c.page;await tab(z,"settings");const zBefore=await snap(z),writesBeforeRestore=writes;
   const restore=async(data,message)=>{await z.locator("#templateRestore").setInputFiles({name:"synthetic.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))});await z.waitForFunction(message=>document.getElementById("toast").textContent.includes(message)&&!document.getElementById("templateRestore").disabled,message);};
@@ -122,7 +127,7 @@ async function main(){
   await restore({...exported.data,templates:[{...exported.data.templates[0],id:"different-id"}]},"Trùng tên");
   await restore(zBefore.state,"Tệp sao lưu mẫu không hợp lệ");
   assert.deepEqual(await snap(z),zBefore);assert.equal(writes,writesBeforeRestore);
-  await tab(z,"entry");await z.locator("#templatePanel summary").click();await z.waitForFunction(()=>document.getElementById("templateSelect").options.length===2);await z.locator("#templateSelect").selectOption(tid);await z.locator("#templateLoad").click();assert.equal(await z.locator("#amount").inputValue(),"4000");assert.equal(await z.locator("#note").inputValue(),"synthetic template note");assert.deepEqual(await snap(z),zBefore);
+  await tab(z,"entry");await z.locator("#templatePanel summary").click();await z.waitForFunction(()=>document.getElementById("templateSelect").options.length===2);await z.locator("#templateSelect").selectOption(optionId);await z.locator("#templateLoad").click();assert.equal(await z.locator("#amount").inputValue(),"4000");assert.equal(await z.locator("#note").inputValue(),"synthetic template note");assert.deepEqual(await snap(z),zBefore);
   console.log("PASS template JSON export/import, idempotence, conflict rejection, wrong-file rejection, no ledger or Cloud write");
   console.log("PASS template save/load/reload/rename/delete, explicit ledger save, local-only storage, no implicit Cloud write");
   // Existing linked ledger, opt-in only; separate endpoint and independent status.
@@ -136,13 +141,31 @@ async function main(){
   await tab(q,"settings");await q.locator("#cloudCheck").click();await status(q);const ledgerAfterQ=JSON.stringify(remote),writesAfterQ=writes;
   await q.locator("#templateCloudEnable").click();await templateStatus(q,"Đã đồng bộ (1)");assert.equal(templateWrites,1);
   await tab(q,"entry");if(!(await q.locator("#templatePanel").getAttribute("open")!==null))await q.locator("#templatePanel summary").click();
-  await q.locator("#templateSelect").selectOption(tid);await q.locator("#templateLoad").click();assert.equal(await q.locator("#amount").inputValue(),"4000");
-  await q.locator("#templatePanel summary").click();await q.locator("#templateSelect").selectOption(tid);await q.locator("#templateName").fill("Cloud renamed");await q.locator("#templateUpdate").click();await q.waitForFunction(()=>document.getElementById("templateCloudStatus").textContent.includes("Đã đồng bộ (1)")&&!document.getElementById("templateCloudCheck").disabled&&document.getElementById("templateSelect").selectedOptions[0]?.textContent.includes("Cloud renamed"));
+  await q.locator("#templateSelect").selectOption(optionId);await q.locator("#templateLoad").click();assert.equal(await q.locator("#amount").inputValue(),"4000");
+  await q.locator("#templatePanel summary").click();await q.locator("#templateSelect").selectOption(optionId);await q.locator("#templateName").fill("Cloud renamed");await q.locator("#templateUpdate").click();await q.waitForFunction(()=>document.getElementById("templateCloudStatus").textContent.includes("Đã đồng bộ (1)")&&!document.getElementById("templateCloudCheck").disabled&&document.getElementById("templateSelect").selectedOptions[0]?.textContent.includes("Cloud renamed"));
   await tab(p,"settings");await p.locator("#templateCloudCheck").click();await templateStatus(p,"Đã đồng bộ (1)");assert.equal((await p.evaluate(()=>MoneyTemplateStore.snapshot())).rows[0].name,"Cloud renamed");
   await tab(q,"entry");await q.locator("#templateDelete").click();await q.waitForFunction(()=>document.getElementById("templateCloudStatus").textContent.includes("Đã đồng bộ (0)"));
   await p.locator("#templateCloudCheck").click();await templateStatus(p,"Đã đồng bộ (0)");assert.deepEqual((await p.evaluate(()=>MoneyTemplateStore.snapshot())).rows,[]);
   assert.equal(JSON.stringify(remote),ledgerAfterQ);assert.equal(writes,writesAfterQ);assert.equal(ledgerBefore,ledgerAfterQ);assert.equal(ledgerWrites,writesAfterQ);
   console.log("PASS template Cloud opt-in, denial isolation, cross-device add/rename/delete, ledger unchanged");
+  // Separate category sidecar: opt-in, denial, cross-device catalog/link/template, no ledger rewrite.
+  const catStatus=(page,message)=>page.waitForFunction(message=>document.getElementById("categoryCloudStatus").textContent.includes(message)&&!document.getElementById("categoryCloudCheck").disabled,message);
+  await tab(p,"settings");await p.evaluate(()=>{const panel=document.getElementById("categoryPanel");panel.open=true;document.getElementById("categoryName").value="Synthetic cloud category";panel.dispatchEvent(new Event("toggle"));});await p.waitForFunction(()=>!document.getElementById("categorySave").disabled);assert.equal(await p.locator("#categoryName").inputValue(),"Synthetic cloud category");await p.locator("#categorySave").click();await p.locator(".category-record").filter({hasText:"Synthetic cloud category"}).waitFor();
+  assert.equal(categoryWrites,0);categoryDenied=true;await p.locator("#categoryCloudEnable").click();await catStatus(p,"HTTP 403");assert.equal(categoryWrites,0);assert.equal((await p.evaluate(()=>MoneyCategoryStore.snapshot())).meta,null);
+  categoryDenied=false;await p.locator("#categoryCloudEnable").click();await catStatus(p,"Đã đồng bộ (1)");assert.equal(categoryWrites,1);assert.equal(JSON.stringify(remote),ledgerAfterQ);assert.equal(writes,writesAfterQ);
+  await tab(p,"entry");await p.locator('[data-type="Chi"]').click();await p.locator("#categories").getByRole("button",{name:"Synthetic cloud category",exact:true}).click();await p.locator("#amount").fill("9k");await p.locator("#note").fill("synthetic category cloud");
+  if(await p.locator("#templatePanel").getAttribute("open")===null)await p.locator("#templatePanel summary").click();
+  await p.locator("#templateName").fill("Synthetic custom cloud template");await p.locator("#templateAdd").click();await p.waitForFunction(()=>document.getElementById("templateSelect").selectedOptions[0]?.textContent.includes("Synthetic custom cloud template"));
+  await p.locator("#save").click();await waitRows(p,5);await status(p);await p.waitForFunction(async()=>{const s=await MoneyCategoryStore.snapshot();return s.meta?.base.links.length===1&&s.meta?.base.customTemplates.length===1;});
+  const ledgerAfterCustom=JSON.stringify(remote),writesAfterCustom=writes;
+  await tab(q,"settings");await q.locator("#cloudCheck").click();await status(q);await waitRows(q,5);await q.locator("#categoryCloudEnable").click();await catStatus(q,"Đã đồng bộ (1)");
+  assert.equal((await q.evaluate(()=>MoneyCategoryStore.snapshot())).data.links.length,1);
+  await tab(q,"history");await q.locator(".record").filter({hasText:"synthetic category cloud"}).filter({hasText:"Synthetic cloud category"}).waitFor();
+  await tab(q,"entry");if(await q.locator("#templatePanel").getAttribute("open")===null)await q.locator("#templatePanel summary").click();await q.locator("#templateSelect").locator("option").filter({hasText:"Synthetic custom cloud template"}).waitFor({state:"attached"});
+  await tab(q,"settings");await q.locator("#categoryPanel summary").click();await q.locator(".category-record").filter({hasText:"Synthetic cloud category"}).getByRole("button",{name:"Sửa",exact:true}).click();await q.locator("#categoryName").fill("Synthetic cloud renamed");await q.locator("#categorySave").click();await q.waitForFunction(async()=> (await MoneyCategoryStore.snapshot()).meta?.base.catalog[0]?.name==="Synthetic cloud renamed");
+  await tab(p,"settings");await p.locator("#categoryCloudCheck").click();await catStatus(p,"Đã đồng bộ (1)");await tab(p,"history");await p.locator(".record").filter({hasText:"synthetic category cloud"}).filter({hasText:"Synthetic cloud renamed"}).waitFor();
+  assert.equal(JSON.stringify(remote),ledgerAfterCustom);assert.equal(writes,writesAfterCustom);assert.equal(JSON.parse(remote.json).rows.find(r=>r.note==="synthetic category cloud").category,"Khác");
+  console.log("PASS category Cloud opt-in, denial, cross-device assignment/template/rename, ledger unchanged by metadata");
   console.log("PASS browser IndexedDB, native input, first backup, opt-in migration, cross-context, quick route, offline retry, delete");
  }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
 }

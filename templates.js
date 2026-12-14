@@ -31,6 +31,28 @@ const MoneyTemplates=(function(C){
   }else throw Error("Thao tác mẫu không hợp lệ.");
   return validate(next);
  }
- return {key,validate,apply,encodeBackup,decodeBackup};
+ const customKey="custom-category-templates-v1";
+ function validateCustom(rows){
+  const base=validate(rows);
+  return base.map((r,i)=>{const id=rows[i].customId;
+   if(typeof id!=="string"||!/^custom:[a-zA-Z0-9_-]{1,100}$/.test(id)||r.category!==(r.type==="Chi"?"Khác":"Thu khác"))throw Error("Mẫu danh mục tùy chỉnh không hợp lệ.");
+   return {...r,customId:id};
+  });
+ }
+ function customCategory(row,catalog){return catalog.find(c=>c.id===row.customId&&c.type===row.type&&!c.archived)??null;}
+ function applyCustom(rows,op,catalog){
+  const next=validateCustom(rows);
+  if(op.kind==="add"||op.kind==="update"){
+   if(!customCategory(op.row,catalog))throw Error("Danh mục mẫu đã ẩn hoặc không còn hợp lệ.");
+  }
+  if(op.kind==="add")next.push(op.row);
+  else if(op.kind==="update"||op.kind==="delete"){
+   const i=next.findIndex(r=>r.id===op.expected?.id);
+   if(i<0||JSON.stringify(next[i])!==JSON.stringify(op.expected))throw Error("Mẫu đã thay đổi; mở lại danh sách.");
+   if(op.kind==="delete")next.splice(i,1);else{if(op.row.id!==next[i].id)throw Error("Không được đổi ID mẫu.");next[i]=op.row;}
+  }else throw Error("Thao tác mẫu tùy chỉnh không hợp lệ.");
+  return validateCustom(next);
+ }
+ return {key,validate,apply,encodeBackup,decodeBackup,customKey,validateCustom,customCategory,applyCustom};
 })(typeof module!=="undefined"?require("./core.js"):MoneyCore);
 if(typeof module!=="undefined")module.exports=MoneyTemplates;

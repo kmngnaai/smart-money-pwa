@@ -38,19 +38,19 @@ const MoneyExtra = (function extraFactory(C){
   else throw Error("Kỳ báo cáo không hợp lệ.");
   return {from:day(from),to:day(to)};
  }
- function summarize(rows,from,to,now=new Date()){
+ function summarize(rows,from,to,now=new Date(),classify=null){
   const a=parseDay(from),b=parseDay(to);
   if(!a||!b||from>to)throw Error("Chọn khoảng ngày hợp lệ: Từ ngày không sau Đến ngày.");
   const days=Math.round((Date.UTC(b.getFullYear(),b.getMonth(),b.getDate())-Date.UTC(a.getFullYear(),a.getMonth(),a.getDate()))/86400000)+1;
   const grain=days<=14?"day":days<=90?"week":days<=730?"month":"year";
-  const buckets=new Map(),groups={};let income=0,expense=0,count=0,today=0;
+  const buckets=new Map(),groups={},detail=new Map();let income=0,expense=0,count=0,today=0;
   for(const r of rows){const d=new Date(r.date),k=day(d);if(k===day(now)&&r.type==="Chi")today+=r.amount;if(k<from||k>to)continue;
    count++;const key=grain==="day"?k:grain==="week"?day(monday(d)):grain==="month"?C.monthKey(d):String(d.getFullYear());
    const v=buckets.get(key)||{key,income:0,expense:0};
-   if(r.type==="Thu"){income+=r.amount;v.income+=r.amount;}else{expense+=r.amount;v.expense+=r.amount;groups[r.category]=(groups[r.category]||0)+r.amount;}
+   if(r.type==="Thu"){income+=r.amount;v.income+=r.amount;}else{expense+=r.amount;v.expense+=r.amount;groups[r.category]=(groups[r.category]||0)+r.amount;if(classify){const c=classify(r),g=detail.get(c.key)||{key:c.key,name:c.name,color:c.color||null,amount:0};g.amount+=r.amount;detail.set(c.key,g);}}
    buckets.set(key,v);
   }
-  return {income,expense,net:income-expense,count,today,groups,grain,buckets:[...buckets.values()].sort((a,b)=>a.key.localeCompare(b.key))};
+  return {income,expense,net:income-expense,count,today,groups,...(classify?{groupDetails:[...detail.values()]}:{}),grain,buckets:[...buckets.values()].sort((a,b)=>a.key.localeCompare(b.key))};
  }
  function route(hash){return ({"#chi":"Chi","#thu":"Thu","#report":"report"})[String(hash).toLowerCase()]||null;}
  function quickRoute(hash){return ({"#quick-chi":"Chi","#quick-thu":"Thu"})[String(hash).toLowerCase()]||null;}
