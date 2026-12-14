@@ -6,7 +6,7 @@ const server=http.createServer((req,res)=>{const url=new URL(req.url,"http://loc
 async function main(){
  await new Promise(r=>server.listen(0,"127.0.0.1",r));const origin="http://127.0.0.1:"+server.address().port;
  const engine=process.env.BROWSER==="webkit"?webkit:chromium,browser=await engine.launch({headless:true});
- let remote=null,version=0,writes=0,templateRemote=null,templateVersion=0,templateWrites=0,templateDenied=false;
+ let remote=null,version=0,writes=0,templateRemote=null,templateVersion=0,templateWrites=0,templateDenied=false,categoryRemote=null,categoryVersion=0,categoryWrites=0,categoryDenied=false;
  const contexts=[];
  async function device(hash=""){
   const context=await browser.newContext({serviceWorkers:"block",viewport:{width:430,height:932},isMobile:true,hasTouch:true});contexts.push(context);const page=await context.newPage();let offline=false,refreshGate=null;
@@ -20,6 +20,11 @@ async function main(){
     headers.etag='"'+templateVersion+'"';if(templateDenied){await send(403,{});return;}
     if(method==="GET"){await send(200,templateRemote);return;}
     if(method==="PUT"){if(q.headers()["if-match"]!==headers.etag){await send(412,templateRemote);return;}templateRemote=q.postDataJSON();templateVersion++;templateWrites++;headers.etag='"'+templateVersion+'"';await send(200,templateRemote);return;}
+   }
+   if(url.includes("/users/owner/custom-category-data-v1.json?auth=")){
+    headers.etag='"'+categoryVersion+'"';if(categoryDenied){await send(403,{});return;}
+    if(method==="GET"){await send(200,categoryRemote);return;}
+    if(method==="PUT"){if(q.headers()["if-match"]!==headers.etag){await send(412,categoryRemote);return;}categoryRemote=q.postDataJSON();categoryVersion++;categoryWrites++;headers.etag='"'+categoryVersion+'"';await send(200,categoryRemote);return;}
    }
    if(!url.includes("/users/owner/money-v1.json?auth=")){await send(403,{});return;}
    if(method==="GET"){await send(200,remote);return;}
@@ -143,6 +148,24 @@ async function main(){
   await p.locator("#templateCloudCheck").click();await templateStatus(p,"Đã đồng bộ (0)");assert.deepEqual((await p.evaluate(()=>MoneyTemplateStore.snapshot())).rows,[]);
   assert.equal(JSON.stringify(remote),ledgerAfterQ);assert.equal(writes,writesAfterQ);assert.equal(ledgerBefore,ledgerAfterQ);assert.equal(ledgerWrites,writesAfterQ);
   console.log("PASS template Cloud opt-in, denial isolation, cross-device add/rename/delete, ledger unchanged");
+  // Separate category sidecar: opt-in, denial, cross-device catalog/link/template, no ledger rewrite.
+  const catStatus=(page,message)=>page.waitForFunction(message=>document.getElementById("categoryCloudStatus").textContent.includes(message)&&!document.getElementById("categoryCloudCheck").disabled,message);
+  await tab(p,"settings");await p.locator("#categoryPanel summary").click();await p.locator("#categoryName").fill("Synthetic cloud category");await p.locator("#categorySave").click();await p.locator(".category-record").filter({hasText:"Synthetic cloud category"}).waitFor();
+  assert.equal(categoryWrites,0);categoryDenied=true;await p.locator("#categoryCloudEnable").click();await catStatus(p,"HTTP 403");assert.equal(categoryWrites,0);assert.equal((await p.evaluate(()=>MoneyCategoryStore.snapshot())).meta,null);
+  categoryDenied=false;await p.locator("#categoryCloudEnable").click();await catStatus(p,"Đã đồng bộ (1)");assert.equal(categoryWrites,1);assert.equal(JSON.stringify(remote),ledgerAfterQ);assert.equal(writes,writesAfterQ);
+  await tab(p,"entry");await p.locator('[data-type="Chi"]').click();await p.locator("#categories").getByRole("button",{name:"Synthetic cloud category",exact:true}).click();await p.locator("#amount").fill("9k");await p.locator("#note").fill("synthetic category cloud");
+  if(await p.locator("#templatePanel").getAttribute("open")===null)await p.locator("#templatePanel summary").click();
+  await p.locator("#templateName").fill("Synthetic custom cloud template");await p.locator("#templateAdd").click();await p.waitForFunction(()=>document.getElementById("templateSelect").selectedOptions[0]?.textContent.includes("Synthetic custom cloud template"));
+  await p.locator("#save").click();await waitRows(p,5);await status(p);await p.waitForFunction(async()=>{const s=await MoneyCategoryStore.snapshot();return s.meta?.base.links.length===1&&s.meta?.base.customTemplates.length===1;});
+  const ledgerAfterCustom=JSON.stringify(remote),writesAfterCustom=writes;
+  await tab(q,"settings");await q.locator("#cloudCheck").click();await status(q);await waitRows(q,5);await q.locator("#categoryCloudEnable").click();await catStatus(q,"Đã đồng bộ (1)");
+  assert.equal((await q.evaluate(()=>MoneyCategoryStore.snapshot())).data.links.length,1);
+  await tab(q,"history");await q.locator(".record").filter({hasText:"synthetic category cloud"}).filter({hasText:"Synthetic cloud category"}).waitFor();
+  await tab(q,"entry");if(await q.locator("#templatePanel").getAttribute("open")===null)await q.locator("#templatePanel summary").click();await q.locator("#templateSelect").locator("option").filter({hasText:"Synthetic custom cloud template"}).waitFor({state:"attached"});
+  await tab(q,"settings");await q.locator("#categoryPanel summary").click();await q.locator(".category-record").filter({hasText:"Synthetic cloud category"}).getByRole("button",{name:"Sửa",exact:true}).click();await q.locator("#categoryName").fill("Synthetic cloud renamed");await q.locator("#categorySave").click();await q.waitForFunction(async()=> (await MoneyCategoryStore.snapshot()).meta?.base.catalog[0]?.name==="Synthetic cloud renamed");
+  await tab(p,"settings");await p.locator("#categoryCloudCheck").click();await catStatus(p,"Đã đồng bộ (1)");await tab(p,"history");await p.locator(".record").filter({hasText:"synthetic category cloud"}).filter({hasText:"Synthetic cloud renamed"}).waitFor();
+  assert.equal(JSON.stringify(remote),ledgerAfterCustom);assert.equal(writes,writesAfterCustom);assert.equal(JSON.parse(remote.json).rows.find(r=>r.note==="synthetic category cloud").category,"Khác");
+  console.log("PASS category Cloud opt-in, denial, cross-device assignment/template/rename, ledger unchanged by metadata");
   console.log("PASS browser IndexedDB, native input, first backup, opt-in migration, cross-context, quick route, offline retry, delete");
  }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
 }

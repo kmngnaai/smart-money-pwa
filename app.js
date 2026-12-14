@@ -88,7 +88,7 @@
  function selectedTemplate(){return templates.find(r=>templateOptionId(r)===$("templateSelect").value);}
  function templateButtons(){const selected=!!selectedTemplate();for(const id of ["templateLoad","templateUpdate","templateDelete"])$(id).disabled=templateBusy||!selected;$("templateAdd").disabled=templateBusy;$("templateSelect").disabled=templateBusy;$("templateBackup").disabled=templateBusy;$("templateRestore").disabled=templateBusy;}
  function renderTemplates(id="",preserveName=false){
-  const select=$("templateSelect");select.replaceChildren(new Option("Chọn mẫu…",""),...templates.map(r=>new Option(r.name+" · "+r.type+" · "+fmt(r.amount)+(r.customId?" · "+(MoneyTemplates.customCategory(r,catalog)?.name||"Danh mục cần kiểm tra")+" (thiết bị)":""),templateOptionId(r))));select.value=id;
+  const select=$("templateSelect");select.replaceChildren(new Option("Chọn mẫu…",""),...templates.map(r=>new Option(r.name+" · "+r.type+" · "+fmt(r.amount)+(r.customId?" · "+(MoneyTemplates.customCategory(r,catalog)?.name||"Danh mục cần kiểm tra")+" (tùy chỉnh)":""),templateOptionId(r))));select.value=id;
   if(!preserveName)$("templateName").value=selectedTemplate()?.name||"";templateButtons();
  }
  async function refreshTemplates(){if(templateBusy)return;templateBusy=true;templateButtons();try{const id=$("templateSelect").value;templates=await templateStore();renderTemplates(id,true);}catch(e){reportError(e);}finally{templateBusy=false;templateButtons();}}
