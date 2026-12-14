@@ -1,0 +1,43 @@
+name: V1.5 isolated OCR engine comparison
+on:
+  push:
+    branches: [v1.5-p0-candidate]
+    paths: ['experiments/ocr/benchmark/**', '.github/workflows/v15-ocr-benchmark.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {engine: chromium, variant: tess-int}
+          - {engine: chromium, variant: tess-fast}
+          - {engine: chromium, variant: tess-best}
+          - {engine: chromium, variant: paddle-tiny}
+          - {engine: webkit, variant: tess-int}
+          - {engine: webkit, variant: paddle-tiny}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install experimental dependencies (not app runtime)
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1 vite@6.4.1 tesseract.js@6.0.1 tesseract.js-core@6.1.2 @tesseract.js-data/vie@1.0.0 @tesseract.js-data/eng@1.0.0 @paddleocr/paddleocr-js@0.4.2
+          npm ls --depth=1
+          npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Stage local assets and record checksums
+        run: bash experiments/ocr/benchmark/stage-assets.sh ${{ matrix.variant }}
+      - name: Build isolated test site
+        run: npx --no-install vite build experiments/ocr/benchmark --config experiments/ocr/benchmark/vite.config.mjs
+      - name: Compare identical synthetic cases
+        env:
+          BROWSER: ${{ matrix.engine }}
+          OCR_VARIANT: ${{ matrix.variant }}
+        run: |
+          node --check experiments/ocr/benchmark/run.cjs
+          node experiments/ocr/benchmark/run.cjs

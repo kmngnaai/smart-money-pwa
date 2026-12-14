@@ -1,0 +1,7 @@
+# V1.5 OCR R2/R3: isolated engine comparison
+
+OCR-R1: CI 49223636786 completed 3/3 on 28403c4b4995a9f23cc1b5b98b22e8463f80cbf9. WebKit synthetic diagnostics confirm the missing-space correction preserved exact fields; no external requests.
+
+Compare Tesseract integerized baseline, source-pinned Fast and Best, and official @paddleocr/paddleocr-js 0.4.2 PP-OCRv6 tiny using identical synthetic 12 field crops, two passes. Record exact field matches, cold/warm time, requested bytes, external requests. Whitespace only normalized, no digit correction. Measurement completion is NOT accuracy acceptance. Original pipeline CI unchanged. Chromium all four; WebKit baseline and Paddle first. Single-thread WASM direct mode first, no CDN during inference. Model downloads before browser launch; record checksums and versions, production pinning pending. No user images/private data, no production dependencies or integration. Local browser dependencies not verified; CI first runtime test. Worker mode, memory on iPhone, private full-image benchmark, independent holdout, identity gate and P3 remain separate. No engine selected.
+
+Sources: https://github.com/naptha/tessdata ; https://github.com/PaddlePaddle/PaddleOCR/blob/main/paddleocr-js/packages/core/README.md ; https://github.com/PaddlePaddle/PaddleOCR/blob/main/paddleocr-js/packages/core/src/resources/model-asset.ts ; https://www.npmjs.com/package/@paddleocr/paddleocr-js .
