@@ -1,0 +1,93 @@
+"use strict";
+// Test-only, isolated origin. No application ledger, Firebase, SW, or real images.
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path"),http=require("node:http");
+const {chromium,webkit}=require("playwright");
+const root=path.resolve(__dirname,"../..","node_modules");
+const modulePath=(name,...parts)=>path.join(root,name,...parts);
+const engine=process.env.BROWSER||"chromium";
+assert.ok(["chromium","webkit"].includes(engine),"Unknown browser");
+const csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
+const files=new Map([
+ ["/tesseract.min.js",modulePath("tesseract.js","dist","tesseract.min.js")],
+ ["/worker.min.js",modulePath("tesseract.js","dist","worker.min.js")]
+]);
+const core=modulePath("tesseract.js-core");
+for(const f of fs.readdirSync(core))if(/^tesseract-core.*\.(wasm|js)$/.test(f))files.set("/core/"+f,path.join(core,f));
+assert.ok([...files.keys()].some(k=>k.startsWith("/core/")),"Missing core assets");
+for(const lang of ["vie","eng"]){
+ const dir=modulePath("@tesseract.js-data/"+lang);
+ const candidates=fs.readdirSync(dir,{recursive:true}).filter(f=>path.basename(f)===lang+".traineddata.gz");
+ const picked=candidates.find(f=>f.includes("4.0.0_best_int"))||candidates.find(f=>f.includes("4.0.0"))||candidates[0];
+ assert.ok(picked,"Missing "+lang+" traineddata");
+ files.set("/lang/"+lang+".traineddata.gz",path.join(dir,picked));
+}
+for(const f of files.values())assert.ok(fs.statSync(f).isFile(),"Missing asset");
+const unexpected=[],hits=[];
+const server=http.createServer((req,res)=>{
+ const url=new URL(req.url,"http://127.0.0.1"),p=url.pathname;
+ res.setHeader("Content-Security-Policy",csp);
+ res.setHeader("Cache-Control","no-store");
+ res.setHeader("X-Content-Type-Options","nosniff");
+ if(req.method!=="GET"){unexpected.push(req.method+" "+p);res.writeHead(405).end();return;}
+ if(p==="/"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end('<!doctype html><meta charset="utf-8"><title>Private-free OCR probe</title><script src="/tesseract.min.js"></script>');return;}
+ if(p==="/favicon.ico"){res.writeHead(204).end();return;}
+ const f=files.get(p);
+ if(!f){unexpected.push(p);res.writeHead(404).end();return;}
+ hits.push(p);
+ res.setHeader("Content-Type",p.endsWith(".wasm")?"application/wasm":p.endsWith(".js")?"text/javascript; charset=utf-8":"application/octet-stream");
+ fs.createReadStream(f).pipe(res);
+});
+(async()=>{
+ let browser,timer;
+ try{
+  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+  const origin="http://127.0.0.1:"+server.address().port;
+  browser=await ({chromium,webkit})[engine].launch();
+  const context=await browser.newContext(),external=[],errors=[];
+  await context.route("**/*",route=>{
+   const u=route.request().url();
+   if(new URL(u).origin===origin)return route.continue();
+   external.push(u);return route.abort();
+  });
+  const page=await context.newPage();
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.goto(origin);
+  const result=await Promise.race([page.evaluate(async()=>{
+   const start=performance.now();
+   const worker=await Tesseract.createWorker(["vie","eng"],1,{
+    workerPath:location.origin+"/worker.min.js",
+    corePath:location.origin+"/core",
+    langPath:location.origin+"/lang",
+    workerBlobURL:false,cacheMethod:"none",gzip:true
+   });
+   const startupMs=Math.round(performance.now()-start);
+   try{
+    await worker.setParameters({tessedit_pageseg_mode:"6"});
+    const results=[];
+    for(const value of ["125,000","730,000"]){
+     const canvas=document.createElement("canvas");canvas.width=1000;canvas.height=300;
+     const ctx=canvas.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,1000,300);
+     ctx.fillStyle="black";ctx.font="bold 56px sans-serif";ctx.fillText("DEMO TEST",35,85);
+     ctx.fillText(value+" VND",35,180);
+     const t=performance.now(),r=await worker.recognize(canvas);
+     results.push({text:r.data.text,confidence:r.data.confidence,ms:Math.round(performance.now()-t)});
+    }
+    return {startupMs,results};
+   }finally{await worker.terminate();}
+  }),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("OCR probe timed out")),90000);})]);
+  assert.equal(result.results.length,2);
+  for(const [i,amount] of ["125,000","730,000"].entries()){
+   const output=result.results[i].text.replace(/\s+/g," ");
+   assert.ok(output.includes(amount),engine+" synthetic amount mismatch: "+output);
+   assert.ok(output.includes("VND"),engine+" synthetic currency mismatch");
+   assert.ok(Number.isFinite(result.results[i].confidence));
+  }
+  assert.deepEqual(external,[],"External browser requests");
+  assert.deepEqual(unexpected,[],"Unexpected local requests");
+  assert.deepEqual(errors,[],"Browser page errors");
+  assert.ok(hits.includes("/worker.min.js")&&hits.some(p=>p.startsWith("/core/"))&&hits.includes("/lang/vie.traineddata.gz")&&hits.includes("/lang/eng.traineddata.gz"),"Missing local OCR asset requests");
+  console.log(JSON.stringify({engine,startupMs:result.startupMs,recognition:result.results.map(({ms,confidence})=>({ms,confidence})),assetRequests:hits.length,externalRequests:external.length}));
+  console.log("PASS isolated synthetic browser OCR; not real-bank parsing or iPhone acceptance");
+ }finally{clearTimeout(timer);if(browser)await browser.close();await new Promise(resolve=>server.close(resolve));}
+})().catch(e=>{console.error(e);process.exitCode=1;});

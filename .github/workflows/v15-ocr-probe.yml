@@ -1,0 +1,31 @@
+name: V1.5 isolated OCR feasibility
+on:
+  push:
+    branches: [v1.5-p0-candidate]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ocr-probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated test dependencies
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1 tesseract.js@6.0.1 @tesseract.js-data/vie@1.0.0 @tesseract.js-data/eng@1.0.0
+          npm ls tesseract.js tesseract.js-core playwright @tesseract.js-data/vie @tesseract.js-data/eng --depth=1
+          npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Test local assets, strict CSP and synthetic OCR
+        env:
+          BROWSER: ${{ matrix.engine }}
+        run: |
+          node --check experiments/ocr/probe.cjs
+          node experiments/ocr/probe.cjs
