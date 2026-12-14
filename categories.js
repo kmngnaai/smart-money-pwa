@@ -51,6 +51,21 @@ const MoneyCategories=(function(C){
     name:x.name+(x.status==="review"?" · Cần kiểm tra danh mục":"")};
   };
  }
+ // Conservative local suggestion: exact normalized note, same direction,
+ // at least two consistent historical rows. No guessing on ambiguity.
+ function suggest(state,catalog,links,type,note){
+  const normalize=s=>s.normalize("NFC").trim().replace(/\s+/g," ").toLocaleLowerCase("vi");
+  const n=normalize(note);if(n.length<3||!fallback(type))return null;
+  const classify=classifier(catalog,links);let candidate=null,count=0;
+  for(const r of state.rows){
+   if(r.type!==type||normalize(r.note)!==n)continue;
+   const c=classify(r);
+   if(c.status==="review"||c.archived||(c.status==="builtin"&&r.category===fallback(type)))return null;
+   if(candidate&&candidate.key!==c.key)return null;
+   candidate=c;count++;
+  }
+  return count>=2?{key:candidate.key,name:candidate.name,customId:candidate.status==="custom"?candidate.id:null,count}:null;
+ }
  function csv(state,catalog,links){
   const classify=classifier(catalog,links);
   return C.csv(C.validate(state).rows.map(r=>({...r,category:classify(r).name})));
@@ -110,6 +125,6 @@ const MoneyCategories=(function(C){
   if(nextLink)out.push(nextLink);
   return {state:next,links:validateLinks(out)};
  }
- return {key,linkKey,colors,icons,fallback,validate,apply,fingerprint,bind,resolve,validateLinks,applyAssignment,classifier,csv,prefKey,validatePrefs,preferred,nextPrefs};
+ return {key,linkKey,colors,icons,fallback,validate,apply,fingerprint,bind,resolve,validateLinks,applyAssignment,classifier,csv,prefKey,validatePrefs,preferred,nextPrefs,suggest};
 })(typeof module!=="undefined"?require("./core.js"):MoneyCore);
 if(typeof module!=="undefined")module.exports=MoneyCategories;

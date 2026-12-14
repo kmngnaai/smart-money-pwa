@@ -63,3 +63,16 @@ assert.deepEqual(K.nextPrefs(pref,{kind:"delete",id:row.id}),{});
 assert.deepEqual(K.nextPrefs(pref,{kind:"merge",state}),pref);
 assert.throws(()=>K.validatePrefs({Chi:{rowId:"x",categoryId:"bad"}}));
 console.log("PASS local custom preference, rename, archive, stale anchor, builtin reset and deletion");
+
+const r2={...row,id:"synthetic-2",note:"  SYNTHETIC  "},l2=K.bind(r2,a),history=C.apply(state,{kind:"save",row:r2});
+assert.deepEqual(K.suggest(history,[a],[link,l2],"Chi","Synthetic"),{key:a.id,name:a.name,customId:a.id,count:2});
+assert.equal(K.suggest(state,[a],[link],"Chi","synthetic"),null);
+assert.equal(K.suggest(history,[archived],[link,l2],"Chi","synthetic"),null);
+assert.equal(K.suggest(history,[a],[link],"Chi","synthetic"),null);
+assert.equal(K.suggest(history,[a],[link,l2],"Thu","synthetic"),null);
+assert.equal(K.suggest(history,[a],[link,l2],"Chi",""),null);
+const builtin={...r2,category:"Cà phê"},conflict=C.apply(state,{kind:"save",row:builtin});
+assert.equal(K.suggest(conflict,[a],[link],"Chi","synthetic"),null);
+const ordinary=C.apply(C.apply(C.initial(),{kind:"save",row:{...row,category:"Cà phê"}}),{kind:"save",row:builtin});
+assert.equal(K.suggest(ordinary,[],[],"Chi","synthetic").name,"Cà phê");
+console.log("PASS local suggestion: exact note, minimum evidence, ambiguity, stale/archive and direction guard");

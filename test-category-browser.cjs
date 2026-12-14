@@ -57,6 +57,11 @@ async function main(){
    await restore({...bundle,catalog:bundle.catalog.map((c,i)=>i===0?{...c,name:"Conflict"}:c)},"Xung đột danh mục");assert.deepEqual((await snap(z)).state,bundle.state);
    await tab(z,"entry");await z.locator("#templatePanel summary").click();await z.locator("#templateSelect").selectOption({label:"Synthetic custom template · Chi · 5.000 đ · Synthetic books (tùy chỉnh)"});await z.locator("#templateLoad").click();assert.equal(await z.locator("#amount").inputValue(),"5000");assert.deepEqual((await snap(z)).state,bundle.state);
   }finally{await fresh.close();}assert.equal(external,0);console.log("PASS full backup actual export/import, repeat, conflict and custom template restoration");
+  await tab(q,"entry");
+  for(let i=0;i<2;i++){await q.locator("#categories").getByRole("button",{name:"Synthetic books",exact:true}).click();await q.locator("#note").fill("Synthetic repeated note");await q.locator("#amount").fill("3k");await q.locator("#save").click();await rowCount(q,i+2);await q.waitForFunction(()=>document.getElementById("amount").value==="");}
+  await q.locator("#categories").getByRole("button",{name:"Ăn uống",exact:true}).click();await q.locator("#note").fill(" synthetic REPEATED note ");await q.locator("#categorySuggestion").waitFor();assert.match(await q.locator("#categorySuggestion").textContent(),/Synthetic books/);
+  const suggestionBefore=await snap(q);assert.equal(await q.locator("#categories").getByRole("button",{name:"Ăn uống",exact:true}).getAttribute("aria-pressed"),"true");await q.locator("#categorySuggestion").click();assert.equal(await q.locator("#categories").getByRole("button",{name:"Synthetic books",exact:true}).getAttribute("aria-pressed"),"true");assert.deepEqual(await snap(q),suggestionBefore);assert.equal(await q.locator("#categorySuggestion").isVisible(),false);assert.equal(external,0);
+  console.log("PASS suggestion requires explicit click, no implicit ledger or network write");
  }finally{await ct.close();await browser.close();server.close();}
 }
 main().catch(e=>{console.error(e);server.close();process.exitCode=1;});
