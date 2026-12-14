@@ -33,6 +33,23 @@ function diagnose(expected,actual){
  }
  return {issues,fieldsStatus,scoredByPosition:sameCount};
 }
+// Evaluate each amount read against local truth; emit only fixed counters.
+function amountPassScores(expected,actual,reads){
+ const names=["originalGray","originalThreshold","expandedRawLine"],out=Object.fromEntries(names.map(k=>[k,{exact:0,wrong:0,missing:0,uncompared:0}]));
+ const same=Array.isArray(expected)&&expected.length===actual.length&&reads.length===actual.length;
+ if(!Array.isArray(expected))return out;
+ for(let i=0;i<expected.length;i++){
+  const x=expected[i];if(x.amount===null||!Object.hasOwn(x,"amount"))continue;
+  for(const [j,name] of names.entries()){
+   const s=out[name];if(!same){s.uncompared++;continue;}
+   const value=reads[i]?.[j];
+   if(!value)s.missing++;
+   else if(value.amount===x.amount&&(!Object.hasOwn(x,"direction")||x.direction===null||value.direction===x.direction))s.exact++;
+   else s.wrong++;
+  }
+ }
+ return out;
+}
 function outside(p){const r=fs.realpathSync(p),rel=path.relative(root,r);assert.ok(rel===".."||rel.startsWith(".."+path.sep)||path.isAbsolute(rel),"Private files must be outside checkout");return r;}
 function sha(p){return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");}
 function deadline(p,ms){let timer;return Promise.race([p,new Promise((_,bad)=>{timer=setTimeout(()=>bad(Error("Timeout")),ms);})]).finally(()=>clearTimeout(timer));}
@@ -91,11 +108,11 @@ async function run(){
    // Playwright passes bytes directly to the local page; no image HTTP endpoint.
    const r=await deadline(page.evaluate(async({base64,mime,kind})=>{
     const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0)),blob=new Blob([bytes],{type:mime});
-    const pipeline=VCBPipeline(VCBLayout,VCBEvidence(VCBParser)),t=performance.now(),result=await pipeline.scan(blob,kind,window.privateWorker);
-    return {ms:Math.round(performance.now()-t),rows:result.rows,warnings:result.warnings};
+    const reads=[];const pipeline=VCBPipeline(VCBLayout,VCBEvidence(VCBParser),{onEvidence:(type,input)=>{if(type==="history")reads.push([...input.amount,...input.amountCheck].map(s=>VCBParser.amount(s)));}}),t=performance.now(),result=await pipeline.scan(blob,kind,window.privateWorker);
+    return {ms:Math.round(performance.now()-t),rows:result.rows,warnings:result.warnings,reads};
    },{base64:fs.readFileSync(x.file).toString("base64"),mime:x.mime,kind:x.kind}),240000);
    const metrics=x.expected?score(x.expected,r.rows):null;
-   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length,diagnostics:diagnose(x.expected,r.rows)});
+   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length,diagnostics:diagnose(x.expected,r.rows),...(x.kind==="history"?{amountPassScores:amountPassScores(x.expected,r.rows,r.reads)}:{})});
   }
   stage="privacy-gate";
   await deadline(page.evaluate(()=>window.privateWorker.terminate()),15000);
@@ -105,5 +122,5 @@ async function run(){
  }catch(e){console.error("PRIVATE_BENCHMARK_BLOCKED stage="+stage+" (no private exception detail printed)");process.exitCode=1;}
  finally{if(browser)await browser.close();if(server?.listening)await new Promise(ok=>server.close(ok));}
 }
-module.exports={score,diagnose};
+module.exports={score,diagnose,amountPassScores};
 if(require.main===module)run();

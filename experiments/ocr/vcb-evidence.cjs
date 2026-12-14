@@ -24,8 +24,8 @@ function makeEvidence(P){
   const bankId=compare("BANK_ID",combined("id"),bank,issues,4);
   const when=compare("DATE",combined("date"),date,issues,4);
   const reference=compare("REFERENCE",combined("reference"),ref,issues,4);
-  const a=compare("AMOUNT",group(input,"amount"),signed,issues,2);
-  if(wide.length!==2||["id","date","reference","amount"].some(k=>group(input,k).length!==2))issues.push("MISSING_EVIDENCE_GROUP");
+  const a=compare("AMOUNT",[...group(input,"amount"),...group(input,"amountCheck")],signed,issues,3);
+  if(wide.length!==2||group(input,"amountCheck").length!==1||["id","date","reference","amount"].some(k=>group(input,k).length!==2))issues.push("MISSING_EVIDENCE_GROUP");
   if(input.clipped)issues.push("EDGE_OR_CROPPED");
   if(input.ambiguous)issues.push("AMBIGUOUS_LAYOUT");
   return {bank:"VCB",kind:"history",bankId,when,reference,amount:a?.amount??null,direction:a?.direction??null,amountConsensus:a!==null,identitySupported:issues.length===0,issues:[...new Set(issues)],requiresReview:true};

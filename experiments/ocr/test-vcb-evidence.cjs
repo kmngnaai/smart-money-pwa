@@ -1,7 +1,7 @@
 "use strict";
 const assert=require("node:assert/strict"),E=require("./vcb-evidence.cjs")(require("./vcb-parser.cjs"));
 const id="MBVCB.90000000001.DEMO",d="09:10:11 2026-02-01",ref="Số tham chiếu: 1234 - 56789",amount="- 125,000 VND";
-const w=[d,id,ref].join("\n"),x={wide:[w,w],id:[id,id],date:[d,d],reference:[ref,ref],amount:[amount,amount]};
+const w=[d,id,ref].join("\n"),x={wide:[w,w],id:[id,id],date:[d,d],reference:[ref,ref],amount:[amount,amount],amountCheck:[amount]};
 let r=E.history(x);assert.equal(r.identitySupported,true);assert.equal(r.requiresReview,true);assert.equal(r.amount,125000);
 r=E.history({...x,wide:[w,w.replace("09:10:11 2026","09:10:112026")]});assert.deepEqual(r.when,E.history(x).when);assert.equal(r.identitySupported,true);
 r=E.history({...x,wide:[w,w.replace("09:10:11 2026","09:10:122026")]});assert.equal(r.when,null);assert.ok(r.issues.includes("DATE_CONFLICT"));assert.equal(r.identitySupported,false);
@@ -11,6 +11,9 @@ r=E.history({...x,reference:[ref,""]});assert.equal(r.reference,null);assert.equ
 r=E.history({...x,wide:[],id:[id,id,id,id]});assert.ok(r.issues.includes("MISSING_EVIDENCE_GROUP"));assert.equal(r.identitySupported,false);
 r=E.history({...x,clipped:true});assert.equal(r.identitySupported,false);assert.ok(r.issues.includes("EDGE_OR_CROPPED"));
 r=E.history({...x,amount:[amount,"125,000 VND"]});assert.equal(r.amount,null);assert.equal(r.identitySupported,false);
+r=E.history({...x,amountCheck:["- 126,000 VND"]});assert.equal(r.amount,null);assert.equal(r.amountConsensus,false);assert.ok(r.issues.includes("AMOUNT_CONFLICT"));assert.equal(r.identitySupported,false);
+r=E.history({...x,amountCheck:[]});assert.equal(r.amount,null);assert.ok(r.issues.includes("MISSING_EVIDENCE_GROUP"));assert.equal(r.identitySupported,false);
+r=E.history({...x,amountCheck:[""]});assert.equal(r.amount,null);assert.ok(r.issues.includes("AMOUNT_UNCONFIRMED"));
 r=E.history({...x,date:[d,d.replace("09:10:11","09:10:12")]});assert.equal(r.when,null);
 const headline="Giao dich thanh cong!\n125,000 VND\n09:19 08/02/2026",rid="Ma giao dich 90000000003",body="Tai khoan nhan DEMO\nHinh thuc chuyen Chuyen tien trong\n"+rid,full=headline+"\n"+body;
 const receipt={full:[full,full],headline:[headline,headline],id:[rid,rid],numericId:["90000000003","90000000003"]};

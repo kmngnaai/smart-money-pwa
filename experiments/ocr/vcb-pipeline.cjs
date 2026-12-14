@@ -12,10 +12,10 @@ function makePipeline(L,E,{onEvidence=null}={}){
   }finally{URL.revokeObjectURL(url);}
  }
  function rgb(c){const d=c.getContext("2d").getImageData(0,0,c.width,c.height).data,out=new Uint8Array(c.width*c.height*3);for(let i=0,j=0;i<d.length;i+=4){out[j++]=d[i];out[j++]=d[i+1];out[j++]=d[i+2];}return out;}
- function prepare(c,box,threshold,pad=0){
+ function prepare(c,box,threshold,pad=0,maxScale=2){
   if(!box)return null;const [x,y,x2,y2]=box.map(Math.round),w=x2-x,h=y2-y;
   if(x<0||y<0||x2>c.width||y2>c.height||w<=0||h<=0)return null;
-  const scale=Math.min(2,Math.sqrt(maxPixels/(w*h))),t=canvas(Math.floor(w*scale),Math.floor(h*scale)),ctx=t.getContext("2d");
+  const scale=Math.min(maxScale,Math.sqrt(maxPixels/(w*h))),t=canvas(Math.floor(w*scale),Math.floor(h*scale)),ctx=t.getContext("2d");
   ctx.drawImage(c,x,y,w,h,0,0,t.width,t.height);
   const img=ctx.getImageData(0,0,t.width,t.height),d=img.data;
   for(let i=0;i<d.length;i+=4){const gray=.299*d[i]+.587*d[i+1]+.114*d[i+2],v=threshold?(gray>120?0:255):255-Math.min(255,Math.max(0,(gray-20)*1.3));d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;}
@@ -29,13 +29,25 @@ function makePipeline(L,E,{onEvidence=null}={}){
    try{const r=await worker.recognize(t);out.push(r.data.text.trim());}finally{t.width=t.height=1;}
   }return out;
  }
+ // Distinct segmentation, wider crop and scale: corroboration, not a guarantee of truth.
+ async function checkAmount(c,box,worker){
+  if(!box)return "";
+  const [x,y,x2,y2]=box,margin=Math.max(3,Math.round(c.width*.012));
+  const expanded=[Math.max(0,x-margin),Math.max(0,y-margin),Math.min(c.width,x2+margin),Math.min(c.height,y2+margin)];
+  const t=prepare(c,expanded,false,24,3);
+  if(!t)return "";
+  try{
+   await worker.setParameters({tessedit_pageseg_mode:"13",tessedit_char_whitelist:""});
+   return (await worker.recognize(t)).data.text.trim();
+  }finally{t.width=t.height=1;}
+ }
  async function history(c,worker){
   const w=c.width,h=c.height,layout=L.detectLayout(rgb(c),w,h),rows=[];
   if(layout.rows.length>80)throw Error("Too many candidate rows");
   for(const r of layout.rows){
    const wideBox=[Math.floor(w*.025),r.top,Math.floor(w*.62),r.bottom];
    const referenceBox=[Math.floor(w*.025),Math.max(r.top,r.bottom-Math.round(w*.14)),Math.floor(w*.62),r.bottom];
-   const input={wide:await pair(c,wideBox,worker,6),id:await pair(c,r.idBox,worker,7),date:await pair(c,r.dateBox,worker,7,{whitelist:"0123456789:- ",pad:24}),reference:await pair(c,referenceBox,worker,6),amount:await pair(c,r.amountBox,worker,7),clipped:r.edgeTop||r.edgeBottom,ambiguous:r.ambiguous};
+   const input={wide:await pair(c,wideBox,worker,6),id:await pair(c,r.idBox,worker,7),date:await pair(c,r.dateBox,worker,7,{whitelist:"0123456789:- ",pad:24}),reference:await pair(c,referenceBox,worker,6),amount:await pair(c,r.amountBox,worker,7),amountCheck:[await checkAmount(c,r.amountBox,worker)],clipped:r.edgeTop||r.edgeBottom,ambiguous:r.ambiguous};
    const result=E.history(input);if(onEvidence)onEvidence("history",input,result);rows.push(result);
   }
   return {kind:"history",rows,warnings:rows.length?[]:["NO_LAYOUT_ROWS"]};
