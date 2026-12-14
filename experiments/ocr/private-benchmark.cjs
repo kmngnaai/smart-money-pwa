@@ -1,0 +1,89 @@
+"use strict";
+// Local-only, read-only OCR measurement. Never invoke this runner in GitHub Actions.
+const fs=require("node:fs"),path=require("node:path"),http=require("node:http"),crypto=require("node:crypto"),assert=require("node:assert/strict");
+const root=fs.realpathSync(path.resolve(__dirname,"../.."));
+const fields=["amount","direction","bankId","reference","date","time"];
+function score(expected,actual){
+ const metrics=Object.fromEntries(fields.map(k=>[k,{expected:0,compared:0,exact:0}]));
+ const sameCount=expected.length===actual.length;
+ for(let i=0;i<expected.length;i++)for(const k of fields){
+  if(!Object.hasOwn(expected[i],k)||expected[i][k]===null)continue;
+  const m=metrics[k];m.expected++;
+  if(sameCount){m.compared++;const a=k==="date"||k==="time"?actual[i].when?.[k]:actual[i][k];if(a===expected[i][k])m.exact++;}
+ }
+ return {sameCount,metrics};
+}
+function outside(p){const r=fs.realpathSync(p),rel=path.relative(root,r);assert.ok(rel===".."||rel.startsWith(".."+path.sep)||path.isAbsolute(rel),"Private files must be outside checkout");return r;}
+function sha(p){return crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");}
+function deadline(p,ms){let timer;return Promise.race([p,new Promise((_,bad)=>{timer=setTimeout(()=>bad(Error("Timeout")),ms);})]).finally(()=>clearTimeout(timer));}
+async function run(){
+ let stage="preflight",server,browser;
+ try{
+  assert.ok(!process.env.CI&&!process.env.GITHUB_ACTIONS,"Local-only runner");
+  const [manifestPath,variant,engine="chromium",modelDir]=process.argv.slice(2);
+  assert.ok(manifestPath&&["tess-int","tess-fast","tess-best"].includes(variant)&&["chromium","webkit"].includes(engine),"Usage");
+  const mp=outside(manifestPath),manifest=JSON.parse(fs.readFileSync(mp,"utf8"));
+  assert.ok(Array.isArray(manifest.images)&&manifest.images.length===4&&manifest.images.filter(x=>x.kind==="history").length===3&&manifest.images.filter(x=>x.kind==="receipt").length===1,"Expected three history and one receipt");
+  const inputs=manifest.images.map(x=>{
+   const file=outside(path.resolve(path.dirname(mp),x.file)),ext=path.extname(file).toLowerCase(),mime={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp"}[ext];
+   assert.ok(mime&&fs.statSync(file).isFile()&&fs.statSync(file).size<=15*1024*1024,"Unsupported image");
+   if(x.expected!==undefined)assert.ok(Array.isArray(x.expected)&&x.expected.every(r=>r&&typeof r==="object"&&!Array.isArray(r)),"Invalid reference rows");
+   return {file,mime,kind:x.kind,expected:x.expected};
+  });
+  assert.equal(new Set(inputs.map(x=>x.file)).size,4,"Duplicate input files");
+  const mods=path.join(root,"node_modules"),files=new Map(),modelHashes={};
+  const add=(url,file)=>{assert.ok(fs.statSync(file).isFile(),"Missing asset");files.set(url,file);};
+  add("/tesseract.min.js",path.join(mods,"tesseract.js/dist/tesseract.min.js"));
+  add("/worker.min.js",path.join(mods,"tesseract.js/dist/worker.min.js"));
+  const core=path.join(mods,"tesseract.js-core");for(const f of fs.readdirSync(core))if(/^tesseract-core.*\.(wasm|js)$/.test(f))add("/core/"+f,path.join(core,f));
+  for(const lang of ["vie","eng"]){
+   const p=variant==="tess-int"?path.join(mods,"@tesseract.js-data",lang,"4.0.0_best_int",lang+".traineddata.gz"):path.join(outside(modelDir),lang+".traineddata.gz");
+   add("/lang/"+lang+".traineddata.gz",p);modelHashes[lang]=sha(p);
+  }
+  const modules=new Map([["/vcb-parser.js","VCBParser"],["/vcb-layout.js","VCBLayout"],["/vcb-evidence.js","VCBEvidence"],["/vcb-pipeline.js","VCBPipeline"]]);
+  const csp="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'";
+  let rejected=0,external=0,pageErrors=0;
+  server=http.createServer((req,res)=>{
+   const p=new URL(req.url,"http://127.0.0.1").pathname;
+   res.setHeader("Content-Security-Policy",csp);res.setHeader("Cache-Control","no-store");res.setHeader("X-Content-Type-Options","nosniff");
+   if(req.method!=="GET"){rejected++;res.writeHead(405).end();return;}
+   if(p==="/"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end('<!doctype html><meta charset="utf-8"><script src="/tesseract.min.js"></script>'+[...modules.keys()].map(x=>'<script src="'+x+'"></script>').join(""));return;}
+   if(p==="/favicon.ico"){res.writeHead(204).end();return;}
+   if(modules.has(p)){res.setHeader("Content-Type","text/javascript; charset=utf-8");res.end("window."+modules.get(p)+"=(function(){const module={exports:{}};\n"+fs.readFileSync(path.join(__dirname,p.slice(1).replace(/\.js$/,".cjs")),"utf8")+"\nreturn module.exports;})();");return;}
+   const file=files.get(p);if(!file){rejected++;res.writeHead(404).end();return;}
+   res.setHeader("Content-Type",p.endsWith(".wasm")?"application/wasm":p.endsWith(".js")?"text/javascript; charset=utf-8":"application/octet-stream");fs.createReadStream(file).pipe(res);
+  });
+  stage="browser-init";
+  await new Promise((ok,bad)=>{server.once("error",bad);server.listen(0,"127.0.0.1",ok);});
+  const origin="http://127.0.0.1:"+server.address().port,{chromium,webkit}=require("playwright");
+  browser=await ({chromium,webkit})[engine].launch();
+  const context=await browser.newContext({serviceWorkers:"block"});
+  await context.route("**/*",route=>{const req=route.request();if(new URL(req.url()).origin===origin&&req.method()==="GET")return route.continue();external++;return route.abort();});
+  const page=await context.newPage();page.on("pageerror",()=>pageErrors++);
+  await page.goto(origin);
+  const startupMs=await deadline(page.evaluate(async()=>{
+   const t=performance.now();window.privateWorker=await Tesseract.createWorker(["vie","eng"],1,{workerPath:location.origin+"/worker.min.js",corePath:location.origin+"/core",langPath:location.origin+"/lang",workerBlobURL:false,cacheMethod:"none",gzip:true});return Math.round(performance.now()-t);
+  }),120000);
+  const results=[];
+  for(let round=0;round<2;round++)for(let index=0;index<inputs.length;index++){
+   stage="scan-"+(index+1);
+   const x=inputs[index];
+   // Playwright passes bytes directly to the local page; no image HTTP endpoint.
+   const r=await deadline(page.evaluate(async({base64,mime,kind})=>{
+    const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0)),blob=new Blob([bytes],{type:mime});
+    const pipeline=VCBPipeline(VCBLayout,VCBEvidence(VCBParser)),t=performance.now(),result=await pipeline.scan(blob,kind,window.privateWorker);
+    return {ms:Math.round(performance.now()-t),rows:result.rows,warnings:result.warnings};
+   },{base64:fs.readFileSync(x.file).toString("base64"),mime:x.mime,kind:x.kind}),240000);
+   const metrics=x.expected?score(x.expected,r.rows):null;
+   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length});
+  }
+  stage="privacy-gate";
+  await deadline(page.evaluate(()=>window.privateWorker.terminate()),15000);
+  assert.equal(external+rejected+pageErrors,0,"Privacy or runtime gate failure");
+  // Aggregate only: no paths, account details, image hashes, OCR text, amounts, dates or IDs.
+  console.log(JSON.stringify({engine,variant,modelHashes,startupMs,externalRequests:external,rejectedRequests:rejected,pageErrors,results,acceptance:"MEASUREMENT_ONLY_NO_DEDUP"},null,2));
+ }catch(e){console.error("PRIVATE_BENCHMARK_BLOCKED stage="+stage+" (no private exception detail printed)");process.exitCode=1;}
+ finally{if(browser)await browser.close();if(server?.listening)await new Promise(ok=>server.close(ok));}
+}
+module.exports={score};
+if(require.main===module)run();
