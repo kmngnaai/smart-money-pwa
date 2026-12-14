@@ -17,7 +17,7 @@ console.log("PASS aggregate diagnostics: missing vs wrong, allowlisted issue cou
 
 const pass=amountPassScores([{amount:125000,direction:"out"}],[{}],[[{amount:126000,direction:"out"},{amount:126000,direction:"out"},{amount:125000,direction:"out"}]]);
 assert.deepEqual(pass.originalGray,{exact:0,wrong:1,missing:0,uncompared:0});
-assert.deepEqual(pass.expandedRawLine,{exact:1,wrong:0,missing:0,uncompared:0});
+assert.deepEqual(pass.expandedPaddedLine,{exact:1,wrong:0,missing:0,uncompared:0});
 assert.equal(amountPassScores([{amount:125000}],[],[]).originalGray.uncompared,1);
 assert.equal(amountPassScores([{amount:125000}],[{}],[[null,null,null]]).originalGray.missing,1);
 assert.ok(!JSON.stringify(pass).includes("125000"));

@@ -14,6 +14,7 @@ r=E.history({...x,amount:[amount,"125,000 VND"]});assert.equal(r.amount,null);as
 r=E.history({...x,amountCheck:["- 126,000 VND"]});assert.equal(r.amount,null);assert.equal(r.amountConsensus,false);assert.ok(r.issues.includes("AMOUNT_CONFLICT"));assert.equal(r.identitySupported,false);
 r=E.history({...x,amountCheck:[]});assert.equal(r.amount,null);assert.ok(r.issues.includes("MISSING_EVIDENCE_GROUP"));assert.equal(r.identitySupported,false);
 r=E.history({...x,amountCheck:[""]});assert.equal(r.amount,null);assert.ok(r.issues.includes("AMOUNT_UNCONFIRMED"));
+r=E.history({...x,amountCheck:[amount+" -"]});assert.equal(r.amount,null);assert.equal(r.direction,null);assert.ok(r.issues.includes("AMOUNT_UNCONFIRMED"));assert.equal(r.identitySupported,false);
 r=E.history({...x,date:[d,d.replace("09:10:11","09:10:12")]});assert.equal(r.when,null);
 const headline="Giao dich thanh cong!\n125,000 VND\n09:19 08/02/2026",rid="Ma giao dich 90000000003",body="Tai khoan nhan DEMO\nHinh thuc chuyen Chuyen tien trong\n"+rid,full=headline+"\n"+body;
 const receipt={full:[full,full],headline:[headline,headline],id:[rid,rid],numericId:["90000000003","90000000003"]};

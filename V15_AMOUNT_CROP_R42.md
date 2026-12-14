@@ -1,0 +1,7 @@
+# R4.2 bounded padded-line amount corroboration — candidate
+
+Prior exact CI 49235190342 at 1e08be8911d0d3cb16dbb2c4940215b2dcd0363c: parser-regression PASS, WebKit PASS, Chromium FAIL. Synthetic evidence: original two reads "- 730,000 VND" agreed; third PSM 13 read "- 730,000 VND -" and strict parser returned null with AMOUNT_UNCONFIRMED. First history and receipt passed their evidence checks. This proves the new read was malformed, not that the extra mark came from a specific pixel or that the private wrong amount is fixed.
+
+Candidate keeps the first two reads, third-read requirement, all exact assertions, and strict parser unchanged. Third read retains 3x maximum scale and 24px white padding; use PSM 7 instead of 13, only expand left within amount column and vertically inside current row, preserve original right edge. These are conservative crop/segmentation hypotheses, not a proven pixel-level root cause. Third pass diagnostic key renamed expandedPaddedLine to reflect actual mode. Synthetic regression explicitly rejects trailing minus after VND. No fallback voting, digit repair or relaxing conditions. No receipt or identity changes. No private images or data committed.
+
+Next: verify both browsers and pure regression; then Windows Best INT same 4 images, compare 13/15 exact, 1 wrong, 1 missing amount baseline and per-pass scores. Target zero wrong returned amounts without unnecessary missing values; no claim of automatic dedup acceptance. Main and application unchanged.

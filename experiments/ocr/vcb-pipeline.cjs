@@ -29,15 +29,16 @@ function makePipeline(L,E,{onEvidence=null}={}){
    try{const r=await worker.recognize(t);out.push(r.data.text.trim());}finally{t.width=t.height=1;}
   }return out;
  }
- // Distinct segmentation, wider crop and scale: corroboration, not a guarantee of truth.
- async function checkAmount(c,box,worker){
-  if(!box)return "";
-  const [x,y,x2,y2]=box,margin=Math.max(3,Math.round(c.width*.012));
-  const expanded=[Math.max(0,x-margin),Math.max(0,y-margin),Math.min(c.width,x2+margin),Math.min(c.height,y2+margin)];
+ // Bounded left/vertical expansion and distinct scale/padding: corroboration, not a guarantee of truth.
+ async function checkAmount(c,row,worker){
+  if(!row.amountBox)return "";
+  const [x,y,x2,y2]=row.amountBox,margin=Math.max(3,Math.round(c.width*.012));
+  // Keep the existing right boundary (before the marker column) and row boundaries.
+  const expanded=[Math.max(Math.floor(c.width*.62),x-margin),Math.max(row.top,y-margin),x2,Math.min(row.bottom,y2+margin)];
   const t=prepare(c,expanded,false,24,3);
   if(!t)return "";
   try{
-   await worker.setParameters({tessedit_pageseg_mode:"13",tessedit_char_whitelist:""});
+   await worker.setParameters({tessedit_pageseg_mode:"7",tessedit_char_whitelist:""});
    return (await worker.recognize(t)).data.text.trim();
   }finally{t.width=t.height=1;}
  }
@@ -47,7 +48,7 @@ function makePipeline(L,E,{onEvidence=null}={}){
   for(const r of layout.rows){
    const wideBox=[Math.floor(w*.025),r.top,Math.floor(w*.62),r.bottom];
    const referenceBox=[Math.floor(w*.025),Math.max(r.top,r.bottom-Math.round(w*.14)),Math.floor(w*.62),r.bottom];
-   const input={wide:await pair(c,wideBox,worker,6),id:await pair(c,r.idBox,worker,7),date:await pair(c,r.dateBox,worker,7,{whitelist:"0123456789:- ",pad:24}),reference:await pair(c,referenceBox,worker,6),amount:await pair(c,r.amountBox,worker,7),amountCheck:[await checkAmount(c,r.amountBox,worker)],clipped:r.edgeTop||r.edgeBottom,ambiguous:r.ambiguous};
+   const input={wide:await pair(c,wideBox,worker,6),id:await pair(c,r.idBox,worker,7),date:await pair(c,r.dateBox,worker,7,{whitelist:"0123456789:- ",pad:24}),reference:await pair(c,referenceBox,worker,6),amount:await pair(c,r.amountBox,worker,7),amountCheck:[await checkAmount(c,r,worker)],clipped:r.edgeTop||r.edgeBottom,ambiguous:r.ambiguous};
    const result=E.history(input);if(onEvidence)onEvidence("history",input,result);rows.push(result);
   }
   return {kind:"history",rows,warnings:rows.length?[]:["NO_LAYOUT_ROWS"]};

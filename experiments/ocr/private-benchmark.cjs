@@ -35,7 +35,7 @@ function diagnose(expected,actual){
 }
 // Evaluate each amount read against local truth; emit only fixed counters.
 function amountPassScores(expected,actual,reads){
- const names=["originalGray","originalThreshold","expandedRawLine"],out=Object.fromEntries(names.map(k=>[k,{exact:0,wrong:0,missing:0,uncompared:0}]));
+ const names=["originalGray","originalThreshold","expandedPaddedLine"],out=Object.fromEntries(names.map(k=>[k,{exact:0,wrong:0,missing:0,uncompared:0}]));
  const same=Array.isArray(expected)&&expected.length===actual.length&&reads.length===actual.length;
  if(!Array.isArray(expected))return out;
  for(let i=0;i<expected.length;i++){
