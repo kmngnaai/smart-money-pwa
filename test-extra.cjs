@@ -21,3 +21,9 @@ const backfill={date:X.entryDate("yesterday","",null,dnow),type:"Chi",amount:200
 assert.equal(X.summarize([backfill],"2026-12-01","2026-12-31",dnow).expense,2000);
 assert.equal(X.summarize([backfill],"2027-01-01","2027-01-31",dnow).expense,0);
 console.log("PASS entry date local today/yesterday, leap/year, original timestamp, invalid/future, report allocation");
+
+const projected=X.summarize(rows,"2026-12-07","2026-12-13",now,r=>({key:r.category==="Cà phê"?"custom:synthetic":"builtin:food",name:"Same label",color:"#2563eb"}));
+assert.equal(projected.expense,t.expense);assert.equal(projected.income,t.income);assert.equal(projected.net,t.net);assert.equal(projected.count,t.count);assert.deepEqual(projected.buckets,t.buckets);
+assert.equal(projected.groupDetails.length,2);assert.equal(projected.groupDetails.reduce((s,g)=>s+g.amount,0),t.expense);
+assert.deepEqual(projected.groupDetails.map(g=>g.key),["builtin:food","custom:synthetic"]);
+console.log("PASS report stable grouping and exact totals");
