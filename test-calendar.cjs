@@ -1,0 +1,8 @@
+"use strict";
+const A=require("node:assert/strict"),fs=require("node:fs"),C=require("./core.js"),X=new Function("MoneyCore",fs.readFileSync(__dirname+"/extra.js","utf8")+"\nreturn MoneyExtra;")(C),M=new Function("MoneyCore","MoneyExtra",fs.readFileSync(__dirname+"/calendar.js","utf8")+"\nreturn MoneyCalendar;")(C,X);
+const row=(y,m,d,h,t,a)=>({date:new Date(y,m-1,d,h).toISOString(),type:t,amount:a,category:t==="Thu"?"Lương":"Ăn uống"});
+const rows=[row(2026,12,1,0,"Chi",25000),row(2026,12,1,23,"Thu",100000),row(2026,12,31,23,"Chi",35000),row(2027,1,1,0,"Thu",500000),row(2026,11,30,23,"Chi",12000)],before=JSON.stringify(rows);
+const r=M.project(rows,"2026-12");A.equal(r.days.length,31);A.equal(r.offset,1);A.equal(r.days[0].expense,25000);A.equal(r.days[0].income,100000);A.equal(r.days[0].count,2);A.equal(r.days[30].expense,35000);A.deepEqual(r.total,{income:100000,expense:60000,count:3,net:40000});A.equal(r.days.reduce((n,d)=>n+d.expense,0),r.total.expense);
+const report=X.summarize(rows,"2026-12-01","2026-12-31");for(const k of ["income","expense","count","net"])A.equal(r.total[k],report[k]);
+A.equal(M.project(rows,"2027-02").total.count,0);A.equal(M.month("2024-02").days,29);A.equal(M.month("2026-02").days,28);A.equal(M.shift("2026-12",1),"2027-01");A.equal(M.shift("2027-01",-1),"2026-12");A.equal(M.shift("1000-01",-1),null);A.equal(M.shift("9999-12",1),null);A.deepEqual(M.range("2026-12","2026-12-01"),{from:"2026-12-01",to:"2026-12-01"});A.deepEqual(M.range("2026-12",null),{from:"2026-12-01",to:"2026-12-31"});A.throws(()=>M.range("2026-12","2026-11-30"));A.throws(()=>M.month("2026-13"));A.equal(JSON.stringify(rows),before);
+console.log("PASS calendar local day, leap year, boundaries, report reconciliation, read-only projection");

@@ -1,0 +1,45 @@
+name: Smart Money calendar candidate
+on:
+  push:
+    branches: [v1.6-calendar-candidate]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          for f in *.js; do node --check "$f" || exit 1; done
+          node --input-type=module --check < widget/SmartMoneyWidgetR3.js
+          for f in test-*.cjs widget/test-*.cjs; do case "$f" in test-browser.cjs|test-category-browser.cjs|test-calendar-browser.cjs|test-upgrade.cjs) continue;; esac; node "$f" || exit 1; done
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps ${{ matrix.engine }}
+      - env:
+          BROWSER: ${{ matrix.engine }}
+        run: |
+          node test-browser.cjs
+          node test-category-browser.cjs
+          node test-calendar-browser.cjs
+          mkdir -p "$RUNNER_TEMP/v140"
+          git archive 1cba5ecb45d22cc6ac11d1e061785b49a56c1efe | tar -x -C "$RUNNER_TEMP/v140"
+          BASELINE_VERSION=1.4.0 BASELINE_DIR="$RUNNER_TEMP/v140" node test-upgrade.cjs
