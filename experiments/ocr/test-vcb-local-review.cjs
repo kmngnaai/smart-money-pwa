@@ -17,7 +17,20 @@ try{const f=path.join(dir,"review.html");
 const read=async()=>JSON.parse(await page.locator("#summary").textContent());
 await page.waitForFunction(()=>document.querySelector("#summary").textContent.length>0);
 assert.equal((await read()).hold,4);assert.equal((await read()).unique,0);
-const checks=page.locator("[data-confirm]");for(let i=0;i<3;i++)await checks.nth(i).check();
+const checks=page.locator("[data-confirm]"),bulk=page.locator("#bulk-confirm"),filter=page.locator("#review-filter");
+// First row is a potential original; later equal-value rows must not be bulk-confirmed.
+assert.equal(await bulk.isEnabled(),true);
+await page.locator("[data-field=amount]").first().fill("");
+await filter.selectOption("needs");assert.equal(await page.locator("fieldset:visible").count(),2); // incomplete first history and unconfirmed receipt success
+assert.equal(await bulk.isEnabled(),false);
+await filter.selectOption("all");await page.locator("[data-field=amount]").first().fill("1000");
+await page.locator("[data-field=amount]").nth(2).fill("2000");
+page.once("dialog",d=>d.accept());await bulk.click();
+assert.equal(await checks.nth(0).isChecked(),true);assert.equal(await checks.nth(1).isChecked(),false);assert.equal(await checks.nth(2).isChecked(),true);assert.equal(await checks.nth(3).isChecked(),false);
+await filter.selectOption("confirmed");assert.equal(await page.locator("fieldset:visible").count(),2);
+await filter.selectOption("all");await page.locator("[data-field=amount]").nth(2).fill("1000");
+assert.equal(await checks.nth(2).isChecked(),false);
+for(let i=0;i<3;i++)await checks.nth(i).check();
 assert.equal((await read()).unique,3);assert.equal((await read()).duplicates,0);
 assert.equal(await page.locator("[data-field=bankId],[data-field=reference]").count(),0);
 const dup=page.locator("[data-duplicate]");await dup.nth(1).selectOption("image-0-row-0");await checks.nth(1).check();
