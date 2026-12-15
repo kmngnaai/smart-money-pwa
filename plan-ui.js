@@ -2,7 +2,7 @@
 (()=>{
  const $=id=>document.getElementById(id),P=MoneyPlan,C=MoneyCore,panel=$("planPanel"),msg=$("planMessage"),itemForm=$("planItemForm");
  const fmt=n=>new Intl.NumberFormat("vi-VN").format(n)+" đ",today=()=>P.day(new Date());
- let plan=null,ledger=null,catalog=[],links=[],busy=false,seq=0,editing=null,budgetEdit=null;
+ let plan=null,ledger=null,catalog=[],links=[],busy=false,seq=0,editing=null,budgetEdit=null,lastReport=null;
  const el=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;return n;};
  const btn=(t,f)=>{const b=el("button",t);b.type="button";b.className="small";b.onclick=f;return b;};
  function amount(id,zero=false){const v=$(id).value.trim();if(zero&&v==="0")return 0;const n=C.money(v);if(n===null)throw Error("Nhập số tiền hợp lệ.");return n;}
@@ -16,12 +16,34 @@
   return new Map(options);
  }
  function resetBudget(){budgetEdit=null;$("budgetForm").reset();$("budgetMonth").value=plan?.start.slice(0,7)||today().slice(0,7);$("budgetSave").textContent="Thêm ngân sách";budgetChoices();}
+ function renderScenario(){
+  if(!lastReport)return;
+  const parse=id=>{const v=$(id).value.trim();if(!v||v==="0")return 0;const n=C.money(v);if(n===null)throw Error("Nhập số tiền mô phỏng hợp lệ.");return n;};
+  try{
+   const s=P.scenario(lastReport,parse("scenarioIncome"),parse("scenarioReduction"),parse("scenarioExpense"));
+   $("scenarioResult").textContent="Dự kiến "+fmt(s.projected)+" · "+(s.gap?"Còn thiếu "+fmt(s.gap):"Đạt mục tiêu; dư "+fmt(s.surplus));
+  }catch(e){$("scenarioResult").textContent=e.message;}
+ }
+ function renderComparison(){
+  lastReport=P.report(plan,ledger,C,today(),MoneyCategories.classifier(catalog,links));const r=lastReport;
+  for(const [id,v] of Object.entries({planOriginal:r.original,planVariance:r.variance,planPlannedIn:r.plannedIn,planPlannedOut:r.plannedOut,planExpectedIn:r.projectedIncome,planExpectedOut:r.projectedExpense,planUnlinkedIncome:r.unlinkedIncome,planUnallocatedExpense:r.unallocatedExpense}))$(id).textContent=fmt(v);
+  $("planCompareWarning").textContent=(r.possibleOverlap?"Có khả năng khoản thực tế chưa liên kết trùng với dự trù; kiểm tra trước khi tin dự báo. ":"")+(r.overdueCount?"Có "+r.overdueCount+" khoản quá hạn vẫn được giữ trong dự báo. ":"")+(r.expired?"Kỳ đã hết; khoản dự trù chưa xác nhận không phải tiền thực tế. ":"")+"Khoản chưa phân bổ không tự coi là chi vượt kế hoạch. Dự báo chỉ dựa trên khoản đã nhập.";
+  const root=$("planMonthly");root.replaceChildren();
+  for(const m of r.monthly){
+   const card=el("article","");card.className="record";card.dataset.month=m.month;
+   card.append(el("strong",m.month),el("p","Thu kế hoạch "+fmt(m.plannedIn)+" · Chi kế hoạch "+fmt(m.plannedOut)),el("p","Thu thực tế "+fmt(m.actualIn)+" · Chi thực tế "+fmt(m.actualOut)),el("p","Thu còn dự kiến "+fmt(m.remainingIn)+" · Chi còn dự kiến "+fmt(m.remainingOut)),el("p","Thu − Chi dự báo "+fmt(m.projectedNet)));root.append(card);
+  }
+  renderScenario();
+ }
+ for(const id of ["scenarioIncome","scenarioReduction","scenarioExpense"])$(id).addEventListener("input",renderScenario);
+ $("scenarioReset").onclick=()=>{for(const id of ["scenarioIncome","scenarioReduction","scenarioExpense"])$(id).value="";renderScenario();};
  function render(){
   const root=$("planItems");root.replaceChildren();if(!plan||!ledger)return;
   const r=P.calculate(plan,ledger,C,today(),MoneyCategories.classifier(catalog,links));
   for(const [id,v] of Object.entries({planActualIn:r.actualIn,planActualOut:r.actualOut,planCurrent:r.current,planForecastIn:r.forecastIn,planForecastOut:r.forecastOut,planProjected:r.projected,planGap:r.gap}))$(id).textContent=fmt(v);
   $("planProgress").value=Math.max(0,Math.min(100,r.projected/plan.target*100));$("planProgressText").textContent="Dự kiến đạt "+(r.projected/plan.target*100).toFixed(1)+"% mục tiêu"+(r.expired?" · Kỳ đã kết thúc":"");
   $("planWarning").textContent=(r.items.some(x=>x.invalidLink)?"Có liên kết không hợp lệ. ":"")+(r.items.some(x=>x.overdue)?"Có khoản quá hạn chưa đối chiếu. ":"")+"Liên kết khoản đã thực hiện để tránh tính trùng. Dự kiến không phải số dư ngân hàng.";
+  renderComparison();
   const budgetRoot=$("budgetRows"),names=budgetChoices();budgetRoot.replaceChildren();
   $("budgetWarning").textContent=r.reviewCount?`${r.reviewCount} khoản chi cần kiểm tra danh mục: đã tính vào thực tế, chưa trừ ngân sách.`:"";
   for(const b of r.budgets){const card=el("article","");card.className="record";const title=el("strong",b.month+" · "+(names.get(b.categoryKey)||"Danh mục không còn khả dụng"));card.append(title,el("p","Ngân sách "+fmt(b.amount)+" · Đã chi "+fmt(b.spent)),el("p",(b.over?"Vượt "+fmt(b.over):"Còn "+fmt(b.left))+(b.closed?" · Tháng đã kết thúc; không chuyển dư sang tháng sau":"")));const progress=document.createElement("progress");progress.max=b.amount;progress.value=Math.min(b.spent,b.amount);card.append(progress,btn("Sửa",()=>{budgetEdit=b.month+"|"+b.categoryKey;$("budgetMonth").value=b.month;if(!names.has(b.categoryKey)){const o=el("option","Danh mục không còn khả dụng");o.value=b.categoryKey;$("budgetCategory").append(o);}$("budgetCategory").value=b.categoryKey;$("budgetAmount").value=b.amount;$("budgetSave").textContent="Cập nhật ngân sách";$("budgetForm").scrollIntoView({block:"nearest"});}),btn("Xóa",()=>{if(window.confirm("Xóa ngân sách? Không xóa giao dịch thật."))save({...plan,budgets:plan.budgets.filter(x=>x.month!==b.month||x.categoryKey!==b.categoryKey)});}));budgetRoot.append(card);}

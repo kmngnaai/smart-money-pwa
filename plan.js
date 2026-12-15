@@ -49,6 +49,40 @@ const MoneyPlan=(()=>{
   const current=add(p.opening,add(actualIn,-actualOut)),projected=add(add(current,forecastIn),-forecastOut),gap=Math.max(0,add(p.target,-projected));
   return {asOf,actualIn,actualOut,forecastIn,forecastOut,current,projected,gap,items,budgets,reviewCount,actual,expired:asOf>p.end};
  }
- return {key,day,validDay,validate,calculate};
+ // P3 report is derived exclusively from the same validated P2 calculation.
+ function report(plan,ledger,C,asOf=day(new Date()),classify=null){
+  const p=validate(plan),r=calculate(p,ledger,C,asOf,classify),months=new Map();
+  const bucket=month=>{if(!months.has(month))months.set(month,{month,plannedIn:0,plannedOut:0,actualIn:0,actualOut:0,remainingIn:0,remainingOut:0});return months.get(month);};
+  // Include boundary months even if empty, but do not enumerate arbitrary multi-year ranges.
+  bucket(p.start.slice(0,7));bucket(p.end.slice(0,7));
+  let plannedIn=0,plannedOut=0,unlinkedIncome=0,unallocatedExpense=0;
+  const settled=new Set(r.items.filter(i=>i.settled).map(i=>i.rowId));
+  const budgetKeys=new Set(r.budgets.map(b=>b.month+"|"+b.categoryKey));
+  for(const i of r.items){
+   const m=bucket(i.date.slice(0,7)),pk=i.type==="Thu"?"plannedIn":"plannedOut",fk=i.type==="Thu"?"remainingIn":"remainingOut";
+   m[pk]=add(m[pk],i.amount);if(!i.settled)m[fk]=add(m[fk],i.amount);
+   if(i.type==="Thu")plannedIn=add(plannedIn,i.amount);else plannedOut=add(plannedOut,i.amount);
+  }
+  for(const b of r.budgets){const m=bucket(b.month);m.plannedOut=add(m.plannedOut,b.amount);m.remainingOut=add(m.remainingOut,b.future);plannedOut=add(plannedOut,b.amount);}
+  for(const a of r.actual){
+   const month=day(a.date).slice(0,7),m=bucket(month),field=a.type==="Thu"?"actualIn":"actualOut";
+   m[field]=add(m[field],a.amount);
+   if(settled.has(a.id))continue;
+   if(a.type==="Thu")unlinkedIncome=add(unlinkedIncome,a.amount);
+   else{const c=classify?classify(a):{status:"builtin",key:"builtin:Chi:"+a.category};if(c.status==="review"||!budgetKeys.has(month+"|"+c.key))unallocatedExpense=add(unallocatedExpense,a.amount);}
+  }
+  const original=add(p.opening,add(plannedIn,-plannedOut)),projectedIncome=add(r.actualIn,r.forecastIn),projectedExpense=add(r.actualOut,r.forecastOut);
+  const monthly=[...months.values()].sort((a,b)=>a.month.localeCompare(b.month)).map(m=>({...m,projectedIn:add(m.actualIn,m.remainingIn),projectedOut:add(m.actualOut,m.remainingOut),projectedNet:add(add(m.actualIn,m.remainingIn),-add(m.actualOut,m.remainingOut))}));
+  const sums=field=>monthly.reduce((s,m)=>add(s,m[field]),0);
+  if(sums("actualIn")!==r.actualIn||sums("actualOut")!==r.actualOut||sums("remainingIn")!==r.forecastIn||sums("remainingOut")!==r.forecastOut||add(p.opening,sums("projectedNet"))!==r.projected)throw Error("Báo cáo không khớp dự báo.");
+  const pendingIncome=r.items.some(i=>i.type==="Thu"&&!i.settled),pendingExpense=r.items.some(i=>i.type==="Chi"&&!i.settled);
+  return {start:p.start,end:p.end,asOf,opening:p.opening,target:p.target,plannedIn,plannedOut,original,actualIn:r.actualIn,actualOut:r.actualOut,current:r.current,remainingIn:r.forecastIn,remainingOut:r.forecastOut,projectedIncome,projectedExpense,projected:r.projected,gap:r.gap,variance:add(r.projected,-original),incomeVariance:add(projectedIncome,-plannedIn),expenseVariance:add(projectedExpense,-plannedOut),unlinkedIncome,unallocatedExpense,possibleOverlap:(pendingIncome&&unlinkedIncome>0)||(pendingExpense&&unallocatedExpense>0),overdueCount:r.items.filter(i=>i.overdue).length,invalidLinkCount:r.items.filter(i=>i.invalidLink).length,reviewCount:r.reviewCount,expired:r.expired,monthly};
+ }
+ function scenario(report,extraIncome=0,reduceExpense=0,extraExpense=0){
+  if(!report||![report.projected,report.remainingOut,report.target].every(Number.isSafeInteger)||![extraIncome,reduceExpense,extraExpense].every(cash)||reduceExpense>report.remainingOut)throw Error("Mô phỏng không hợp lệ: chỉ giảm tối đa phần chi dự kiến còn lại.");
+  const projected=add(add(add(report.projected,extraIncome),reduceExpense),-extraExpense);
+  return {projected,gap:Math.max(0,add(report.target,-projected)),surplus:Math.max(0,add(projected,-report.target))};
+ }
+ return {key,day,validDay,validate,calculate,report,scenario};
 })();
 if(typeof module!=="undefined")module.exports=MoneyPlan;

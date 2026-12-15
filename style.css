@@ -72,3 +72,5 @@
 #categories [data-custom-category-id]{border-left:4px solid var(--category-color);overflow-wrap:anywhere}#categoryReview{margin:5px 0}
 
 #planPanel label{display:block}#planPanel input,#planPanel select{width:100%;margin-top:4px}#planPanel .record select{max-width:100%}#planPanel form{margin:12px 0}#planPanel .record button{margin:6px 6px 0 0}
+
+#planComparison,#planScenario{margin:12px 0}#planScenario label{margin-top:8px}#planMonthly p{font-size:13px}#scenarioResult{font-weight:650;overflow-wrap:anywhere}

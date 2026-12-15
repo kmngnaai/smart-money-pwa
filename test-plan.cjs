@@ -23,3 +23,14 @@ r=P.calculate({...bp,budgets:[customBudget,budget]},bs,C,"2026-01-20",K.classifi
 r=P.calculate({...bp,budgets:[budget]},bs,C,"2026-01-20",K.classifier([],[link]));A.equal(r.reviewCount,1);A.equal(r.budgets[0].spent,300000);
 A.throws(()=>P.validate({...bp,budgets:[budget,budget]}));A.throws(()=>P.validate({...bp,budgets:[{...budget,month:"2026-03"}]}));A.equal(P.validate(p).budgets.length,0);
 console.log("PASS monthly budget actual offset, overrun, closed month, fixed settlement exclusion, custom category and legacy plan");
+
+const report=P.report({...bp,opening:1000000,items:[{...p.items[0],rowId:"real"},fixed]}, {...s,rows:[s.rows[0],...bs.rows]},C,"2026-01-20");
+A.equal(report.plannedIn,35000000);A.equal(report.plannedOut,3000000);A.equal(report.original,33000000);
+A.equal(report.actualIn,34000000);A.equal(report.actualOut,800000);A.equal(report.remainingOut,2200000);A.equal(report.projected,32000000);A.equal(report.variance,-1000000);
+A.equal(report.monthly.reduce((n,m)=>n+m.projectedNet,report.opening),report.projected);
+A.equal(report.unlinkedIncome,0);A.equal(report.unallocatedExpense,0);A.equal(report.possibleOverlap,false);
+const overlap=P.report(p,s,C,"2026-01-20");A.equal(overlap.unlinkedIncome,34000000);A.equal(overlap.unallocatedExpense,1000000);A.equal(overlap.possibleOverlap,true);A.equal(overlap.overdueCount,1);
+const closed=P.report(bp,bs,C,"2026-03-01");A.equal(closed.expired,true);A.equal(closed.remainingOut,0);
+const baseline=P.report(p,C.initial(),C,"2026-01-10"),beforeReport=JSON.stringify(baseline);
+A.equal(P.scenario(baseline,1000000,2000000,0).gap,0);A.equal(P.scenario(baseline,1000000,2000000,500000).gap,500000);A.throws(()=>P.scenario(baseline,0,18000001,0));A.throws(()=>P.scenario(baseline,-1));A.equal(JSON.stringify(baseline),beforeReport);
+console.log("PASS report reconciliation, original vs projected, monthly totals, overlap warning and non-mutating scenario");
