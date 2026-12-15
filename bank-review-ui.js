@@ -79,9 +79,9 @@
  }
  async function editQueue(groupsNext){
   const snap=await window.MoneyBankStore.snapshot(),current=snap.queue;
-  if(groupsNext!==null&&current&&JSON.stringify(current.groups)===JSON.stringify(groupsNext))return;
-  if(current&&!window.confirm(groupsNext===null?"Xóa danh sách chờ trên thiết bị này? Không xóa giao dịch trong sổ.":"Thay danh sách chờ hiện tại? Các khoản chưa thêm trong danh sách cũ sẽ không còn hiển thị. Sổ thu chi không thay đổi."))return;
-  await window.MoneyBankStore.replaceQueue(current,groupsNext);
+  if(groupsNext!==null&&current&&JSON.stringify(current.groups)===JSON.stringify(groupsNext))return true;
+  if(current&&!window.confirm(groupsNext===null?"Xóa danh sách chờ trên thiết bị này? Không xóa giao dịch trong sổ.":"Thay danh sách chờ hiện tại? Các khoản chưa thêm trong danh sách cũ sẽ không còn hiển thị. Sổ thu chi không thay đổi."))return false;
+  await window.MoneyBankStore.replaceQueue(current,groupsNext);return true;
  }
  $("bankImport").addEventListener("change",async e=>{
   const file=e.target.files[0];e.target.value="";if(!file||saving||importing)return;
@@ -100,6 +100,21 @@
   if(saving||importing)return;importing=true;$("bankClear").disabled=true;$("bankImport").disabled=true;$("bankRefresh").disabled=true;clearDraft();
   let error=null;try{await editQueue(null);}catch(e){error=e.message;}
   finally{importing=false;$("bankImport").disabled=false;$("bankRefresh").disabled=false;await compare();if(error)status.textContent=error;}
+ });
+ const frame=$("bankOcrFrame"),ocrPanel=$("bankOcrPanel");
+ function closeOcr(){ocrPanel.hidden=true;frame.removeAttribute("src");}
+ $("bankOcrOpen").addEventListener("click",()=>{
+  if(saving||importing||!ocrPanel.hidden)return;
+  ocrPanel.hidden=false;frame.src="./bank-ocr.html";
+ });
+ $("bankOcrClose").addEventListener("click",()=>{if(!importing)closeOcr();});
+ window.addEventListener("message",async e=>{
+  if(ocrPanel.hidden||e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.type!=="smart-money-bank-ocr-reviewed-v1"||saving||importing)return;
+  importing=true;++generation;clearDraft();$("bankImport").disabled=true;$("bankRefresh").disabled=true;$("bankClear").disabled=true;
+  let error=null,accepted=false;
+  try{const next=MoneyBankReconcile.validateGroups(e.data.groups,MoneyCore);accepted=await editQueue(next);}
+  catch(e){error=e.message;}
+  finally{importing=false;$("bankImport").disabled=false;$("bankRefresh").disabled=false;if(accepted)closeOcr();await compare();if(error)status.textContent="Không lưu được danh sách OCR: "+error;}
  });
  $("bankRefresh").addEventListener("click",()=>compare());
  filter.addEventListener("change",()=>{if(!saving&&!importing){clearDraft();render();}});

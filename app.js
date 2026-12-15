@@ -177,7 +177,7 @@
  });}
  function exportFile(name,text,mime){const url=URL.createObjectURL(new Blob([text],{type:mime}));const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
  async function start(){
-  try{db=await openDB();state=await read();MoneyCategoryUI.mount(document,db,toast,(rows,changed)=>{catalog=rows;renderChoices();preview();if(changed)window.dispatchEvent(new Event("money-category-change"));});ready=true;$("status").textContent="Lưu trên thiết bị · V1.5.0-p6q";MoneyReport.setPeriod("month");reset();tab("entry");
+  try{db=await openDB();state=await read();MoneyCategoryUI.mount(document,db,toast,(rows,changed)=>{catalog=rows;renderChoices();preview();if(changed)window.dispatchEvent(new Event("money-category-change"));});ready=true;$("status").textContent="Lưu trên thiết bị · V1.5.0-p6ocr";MoneyReport.setPeriod("month");reset();tab("entry");
    $("entryForm").addEventListener("submit",async e=>{e.preventDefault();if(busy||pendingQuick||!categoryConfirmed)return;const amount=C.money($("amount").value);if(!amount){toast("Số tiền không hợp lệ.",true);return;}let timestamp;try{timestamp=entryTimestamp();}catch(e){reportError(e);return;}const r={id:edit?.id||crypto.randomUUID(),type,amount,category,payment,note:$("note").value.trim(),date:timestamp};if(await operate({kind:"save",row:r,edit:!!edit,expected:edit,expectedLink:editLink,customId,categoryConfirmed},"Đã lưu "+fmt(amount)))reset();});
    $("templatePanel").addEventListener("toggle",()=>{if($("templatePanel").open)refreshTemplates();});
    $("templateSelect").addEventListener("change",()=>{$("templateName").value=selectedTemplate()?.name||"";templateButtons();});

@@ -1,7 +1,7 @@
 "use strict";
 const crypto=require("node:crypto");
 const {planCashReview}=require("./vcb-cash-review.cjs");
-function mountReview(data,planCashReview){
+function mountReview(data,planCashReview,onAccept=null){
  const root=document.getElementById("review"),summary=document.getElementById("summary"),filter=document.getElementById("review-filter"),bulk=document.getElementById("bulk-confirm"),progress=document.getElementById("review-progress"),cards=[];
  const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;};
  const input=(p,label,value,key,type="text")=>{const l=el("label",label,p),n=el("input",undefined,l);n.type=type;n.value=value??"";n.dataset.field=key;if(type==="number"){n.min="1";n.step="1";}return n;};
@@ -49,7 +49,7 @@ function mountReview(data,planCashReview){
    const f={};
    f.amount=input(box,"Số tiền (VND)",v.amount,"amount","number");
    const l=el("label","Chiều tiền",box);f.direction=el("select",undefined,l);for(const [value,label] of [["","Chọn chiều"],["out","Chuyển ra"],["in","Nhận vào"]]){const o=el("option",label,f.direction);o.value=value;}f.direction.value=v.direction||"";
-   f.date=input(box,"Ngày",v.when?.date,"date");f.time=input(box,"Giờ HH:mm hoặc HH:mm:ss",v.when?.time,"time");
+   f.date=input(box,"Ngày",v.when?.date,"date");f.time=input(box,"Giờ HH:mm hoặc HH:mm:ss",v.when?.time,"time");f.time.step="1";
    const status=image.kind==="receipt"?el("label","Xác nhận biên nhận thành công",box):null;const success=status?el("input",undefined,status):null;if(success)success.type="checkbox";
    const dupLabel=el("label","Nếu trùng ảnh trước: chọn dòng gốc sau khi đối chiếu",box),duplicate=el("select",undefined,dupLabel);duplicate.dataset.duplicate="true";
    const confirm=el("label","Đã kiểm tra số tiền, chiều tiền, ngày và giờ",box),check=el("input",undefined,confirm);check.type="checkbox";check.dataset.confirm="true";
@@ -68,7 +68,7 @@ function mountReview(data,planCashReview){
   renderSummary();
  });
  document.getElementById("refresh").addEventListener("click",renderSummary);
- document.getElementById("export-bank").addEventListener("click",()=>{const p=renderSummary();if(!p)return;if(p.hold.length||!p.unique.length){window.alert("Hãy hoàn tất duyệt và chống trùng trước khi xuất danh sách.");return;}const groups=p.unique.map(({key,amount,direction,when})=>({key,amount,direction,when}));const blob=new Blob([JSON.stringify({format:"smart-money-bank-review-v1",groups},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="SmartMoney-Bank-Review.json";a.click();URL.revokeObjectURL(url);});
+ document.getElementById("export-bank").addEventListener("click",()=>{const p=renderSummary();if(!p)return;if(p.hold.length||!p.unique.length){window.alert("Hãy hoàn tất duyệt và chống trùng trước khi xuất danh sách.");return;}const groups=p.unique.map(({key,amount,direction,when})=>({key,amount,direction,when}));if(onAccept){onAccept(groups);return;}const blob=new Blob([JSON.stringify({format:"smart-money-bank-review-v1",groups},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="SmartMoney-Bank-Review.json";a.click();URL.revokeObjectURL(url);});
  document.getElementById("export").addEventListener("click",()=>{const p=renderSummary();if(!p)return;const blob=new Blob([summary.textContent],{type:"application/json"}),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download="review-summary.json";a.click();URL.revokeObjectURL(url);});
  renderSummary();
 }
@@ -90,4 +90,4 @@ function extractReviewImages(html){
  const data=JSON.parse(Buffer.from(matches[0][1],"base64").toString("utf8"));
  return data.images;
 }
-module.exports={renderReview,extractReviewImages};
+module.exports={renderReview,extractReviewImages,mountReview};
