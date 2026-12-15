@@ -89,3 +89,32 @@ jobs:
           mkdir -p "$RUNNER_TEMP/smart-money-v140"
           git archive 1cba5ecb45d22cc6ac11d1e061785b49a56c1efe | tar -x -C "$RUNNER_TEMP/smart-money-v140"
           BASELINE_VERSION=1.4.0 BASELINE_DIR="$RUNNER_TEMP/smart-money-v140" node test-upgrade.cjs
+
+  package-site:
+    needs: [parser-regression, ocr-probe]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Stage pinned OCR assets and build allowlisted static site
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1 tesseract.js@6.0.1 tesseract.js-core@6.1.2 @tesseract.js-data/vie@1.0.0 @tesseract.js-data/eng@1.0.0
+          node experiments/ocr/stage-pwa-ocr.cjs
+          node experiments/ocr/package-pwa-site.cjs "$RUNNER_TEMP/smart-money-site"
+      - name: Verify packaged site under Pages-like path with service worker
+        env:
+          BROWSER: chromium
+        run: |
+          npx playwright install --with-deps chromium
+          SM_PACKAGED_SITE="$RUNNER_TEMP/smart-money-site" node experiments/ocr/test-pwa-ocr.cjs
+      - name: Upload verified candidate website (no deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-money-v15-site-candidate
+          path: ${{ runner.temp }}/smart-money-site/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
