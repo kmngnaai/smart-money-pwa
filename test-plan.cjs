@@ -1,0 +1,11 @@
+"use strict";
+const A=require("node:assert/strict"),P=require("./plan.js"),C=require("./core.js");
+const p={schema:1,name:"Synthetic",start:"2026-01-01",end:"2026-02-28",opening:0,target:20000000,items:[{id:"a",type:"Thu",name:"income",date:"2026-01-15",amount:35000000,rowId:null},{id:"b",type:"Chi",name:"cost",date:"2026-02-01",amount:18000000,rowId:null}]},s=C.initial();
+let r=P.calculate(p,s,C,"2026-01-10");A.equal(r.projected,17000000);A.equal(r.gap,3000000);
+const row=(id,type,amount,date)=>({id,type,amount,date,category:type==="Thu"?"Lương":"Khác",payment:"Chuyển khoản",note:""});
+s.rows=[row("real","Thu",34000000,"2026-01-15T00:00:00+07:00"),row("old","Chi",50000,"2025-12-31T23:59:59+07:00"),row("new","Chi",1000000,"2026-01-16T23:59:00+07:00"),row("future","Chi",999999,"2026-02-25T00:00:00+07:00")];
+const linked={...p,items:p.items.map(i=>i.id==="a"?{...i,rowId:"real"}:i)},before=JSON.stringify(s);
+r=P.calculate(linked,s,C,"2026-01-20");A.equal(r.actualIn,34000000);A.equal(r.actualOut,1000000);A.equal(r.forecastIn,0);A.equal(r.projected,15000000);A.equal(r.gap,5000000);A.equal(r.items[0].variance,-1000000);A.equal(JSON.stringify(s),before);
+r=P.calculate(linked,{...s,rows:s.rows.filter(x=>x.id!=="real")},C,"2026-01-20");A.equal(r.items[0].invalidLink,true);A.equal(r.forecastIn,35000000);
+A.throws(()=>P.validate({...p,end:"2026-02-30"}));A.throws(()=>P.validate({...linked,items:[...linked.items,{...linked.items[0],id:"dup"}]}));A.throws(()=>P.validate({...p,start:"2026-02-01"}));A.equal(P.day("2026-01-01T17:00:00Z"),"2026-01-02");
+console.log("PASS savings calculation, VN dates, actual replacement, invalid links, unchanged ledger");

@@ -19,7 +19,7 @@ async function main(){
   let p=await context.newPage();await p.goto(origin+"/");await p.waitForFunction(v=>document.getElementById("status").textContent==="Lưu trên thiết bị · V"+v,baseline);await controlled(p);
   await add(p,"Chi",["2","5","K"],"synthetic expense");await add(p,"Thu",["1","M"],"synthetic income");
   const before=await snapshot(p);assert.equal(before.rows.length,2);assert.equal(before.rows.reduce((s,r)=>s+r.amount,0),1025000);
-  if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1"||baseline==="1.3.0-p2b2"||baseline==="1.4.0-p0-ui")){
+  if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1"||baseline==="1.3.0-p2b2"||baseline==="1.4.0-p0-ui"||baseline==="1.4.0")){
    await p.locator('[data-type="Chi"]').click();if(await p.locator("#keypad").count()){await p.locator('[data-key="3"]').click();await p.locator('[data-key="K"]').click();}else await p.locator("#amount").fill("3k");await p.locator("#templatePanel summary").click();await p.locator("#templateName").fill("existing template");await p.locator("#templateAdd").click();await p.waitForFunction(()=>document.getElementById("templateSelect").value!=="");
    assert.deepEqual(await snapshot(p),before);
   }
@@ -35,15 +35,15 @@ async function main(){
   // activation can start another old client and re-register its worker.
   await observer.waitForFunction(async ({scope,oldCache})=>{
    const r=await navigator.serviceWorker.getRegistration(scope);
-   return window.oldWorker?.state==="redundant"&&r?.active?.state==="activated"&&!r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.4.0")&&!(await caches.keys()).includes(oldCache);
+   return window.oldWorker?.state==="redundant"&&r?.active?.state==="activated"&&!r.waiting&&!r.installing&&(await caches.keys()).includes("smart-money-pwa-static-1.5.0-plan1")&&!(await caches.keys()).includes(oldCache);
   },{scope:origin+"/",oldCache},{timeout:30000});
   p=await context.newPage();await p.goto(origin+"/?after-activation=1");await controlled(p);await p.waitForFunction(()=>window.MoneySyncStore?.ready());
   const actual=await p.locator("#status").textContent();
-  if(actual!=="Lưu trên thiết bị · V1.4.0"){
-   console.error("Upgrade diagnostics",await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(),keys=await caches.keys(),cache=await caches.open("smart-money-pwa-static-1.4.0"),cached=await cache.match("./app.js"),served=await fetch("./app.js");const version=s=>s.match(/Lưu trên thiết bị · V[^"]+/)?.[0];return {keys,active:r.active?.state,controller:navigator.serviceWorker.controller?.state,cached:cached?version(await cached.text()):null,served:version(await served.text())};}));
+  if(actual!=="Lưu trên thiết bị · V1.5.0-plan1"){
+   console.error("Upgrade diagnostics",await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration(),keys=await caches.keys(),cache=await caches.open("smart-money-pwa-static-1.5.0-plan1"),cached=await cache.match("./app.js"),served=await fetch("./app.js");const version=s=>s.match(/Lưu trên thiết bị · V[^"]+/)?.[0];return {keys,active:r.active?.state,controller:navigator.serviceWorker.controller?.state,cached:cached?version(await cached.text()):null,served:version(await served.text())};}));
   }
-  assert.equal(actual,"Lưu trên thiết bị · V1.4.0");assert.ok(!(await p.evaluate(()=>caches.keys())).includes(oldCache));await observer.close();assert.deepEqual(await snapshot(p),before);
-  if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1"||baseline==="1.3.0-p2b2"||baseline==="1.4.0-p0-ui")){await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption({label:"existing template · Chi · 3.000 đ"});await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"3000");assert.deepEqual(await snapshot(p),before);await p.locator("#amount").fill("");}
+  assert.equal(actual,"Lưu trên thiết bị · V1.5.0-plan1");assert.ok(!(await p.evaluate(()=>caches.keys())).includes(oldCache));await observer.close();assert.deepEqual(await snapshot(p),before);
+  if((baseline==="1.3.0-p2"||baseline==="1.3.0-p2b1"||baseline==="1.3.0-p2b2"||baseline==="1.4.0-p0-ui"||baseline==="1.4.0")){await p.locator("#templatePanel summary").click();await p.locator("#templateSelect").selectOption({label:"existing template · Chi · 3.000 đ"});await p.locator("#templateLoad").click();assert.equal(await p.locator("#amount").inputValue(),"3000");assert.deepEqual(await snapshot(p),before);await p.locator("#amount").fill("");}
   await tab(p,"settings");assert.equal(await p.locator("#cloudStatus").textContent(),"Chưa đăng nhập.");assert.equal(await p.locator("#keypadSide").count(),0);
   console.log("PASS exact V"+baseline+" state after worker activation");
   // Stop the origin itself. WebKit's Playwright offline emulation returned an internal
@@ -56,7 +56,7 @@ async function main(){
   await add(p,"Chi",["5","K"],"synthetic offline");const after=await snapshot(p);assert.equal(after.rows.length,3);for(const row of before.rows)assert.deepEqual(after.rows.find(r=>r.id===row.id),row);
   await p.goto(origin+"/?offline=2");await p.waitForFunction(()=>window.MoneySyncStore?.ready());assert.deepEqual(await snapshot(p),after);
   if(process.env.BROWSER!=="webkit")await context.setOffline(false);assert.equal(external,0);
-  console.log("PASS V"+baseline+" -> V1.4.0: waiting worker, old cache retirement, exact state/IDs/prefs, offline reload/save, no Cloud request before opt-in");
+  console.log("PASS V"+baseline+" -> V1.5.0-plan1: waiting worker, old cache retirement, exact state/IDs/prefs, offline reload/save, no Cloud request before opt-in");
  }finally{await context.close();await browser.close();server.close();}
 }
 main().catch(e=>{console.error(e);server.close();process.exitCode=1;});
