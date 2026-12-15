@@ -31,6 +31,9 @@ jobs:
           node experiments/ocr/test-vcb-confirmed-plan.cjs
           node --check experiments/ocr/vcb-cash-review.cjs
           node experiments/ocr/test-vcb-cash-review.cjs
+          node --check bank-reconcile.js
+          node --check bank-review-ui.js
+          node --check experiments/ocr/test-bank-app.cjs
           node --check experiments/ocr/vcb-reconcile.cjs
           node experiments/ocr/test-vcb-reconcile.cjs
           node --check experiments/ocr/rebuild-local-review.cjs
@@ -65,3 +68,4 @@ jobs:
           node --check experiments/ocr/probe.cjs
           node experiments/ocr/probe.cjs
           node experiments/ocr/test-vcb-local-review.cjs
+          node experiments/ocr/test-bank-app.cjs
