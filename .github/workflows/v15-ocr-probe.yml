@@ -46,7 +46,7 @@ jobs:
           for f in test-*.cjs widget/test-*.cjs; do if [ "$f" != test-browser.cjs ] && [ "$f" != test-upgrade.cjs ] && [ "$f" != test-category-browser.cjs ]; then node "$f" || exit 1; fi; done
   ocr-probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +56,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+        with:
+          fetch-depth: 0
       - name: Install isolated test dependencies
         run: |
           npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1 tesseract.js@6.0.1 @tesseract.js-data/vie@1.0.0 @tesseract.js-data/eng@1.0.0
@@ -69,3 +71,16 @@ jobs:
           node experiments/ocr/probe.cjs
           node experiments/ocr/test-vcb-local-review.cjs
           node experiments/ocr/test-bank-app.cjs
+      - name: Existing app and custom category browser regression
+        env:
+          BROWSER: ${{ matrix.engine }}
+        run: |
+          node test-browser.cjs
+          node test-category-browser.cjs
+      - name: Upgrade exact production V1.4.0 and verify offline
+        env:
+          BROWSER: ${{ matrix.engine }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/smart-money-v140"
+          git archive 1cba5ecb45d22cc6ac11d1e061785b49a56c1efe | tar -x -C "$RUNNER_TEMP/smart-money-v140"
+          BASELINE_VERSION=1.4.0 BASELINE_DIR="$RUNNER_TEMP/smart-money-v140" node test-upgrade.cjs
