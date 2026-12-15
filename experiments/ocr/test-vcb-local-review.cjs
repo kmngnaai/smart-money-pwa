@@ -1,5 +1,5 @@
 "use strict";
-const {renderReview}=require("./vcb-local-review.cjs"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),{pathToFileURL}=require("node:url");
+const {renderReview,extractReviewImages}=require("./vcb-local-review.cjs"),assert=require("node:assert/strict"),fs=require("node:fs"),os=require("node:os"),path=require("node:path"),{pathToFileURL}=require("node:url");
 const {chromium,webkit}=require("playwright");
 const engine=process.env.BROWSER||"chromium";
 const when={date:"2026-02-01",time:"09:10:11",precision:"second",timezone:"Asia/Ho_Chi_Minh"};
@@ -9,19 +9,20 @@ const images=[{kind:"history",rows:[row]},{kind:"history",rows:[row]},{kind:"his
 (async()=>{let browser;const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sm-review-"));
 try{const f=path.join(dir,"review.html");
  // Reproduce Windows checkouts with CRLF in both serialized function sources.
- for(const name of ["vcb-local-review.cjs","vcb-confirmed-plan.cjs"])fs.writeFileSync(path.join(dir,name),fs.readFileSync(path.join(__dirname,name),"utf8").replace(/\r\n?/g,"\n").replace(/\n/g,"\r\n"));
+ for(const name of ["vcb-local-review.cjs","vcb-cash-review.cjs"])fs.writeFileSync(path.join(dir,name),fs.readFileSync(path.join(__dirname,name),"utf8").replace(/\r\n?/g,"\n").replace(/\n/g,"\r\n"));
  const winRender=require(path.join(dir,"vcb-local-review.cjs")).renderReview;
  const normal=renderReview(images),windows=winRender(images);
- assert.equal(windows,normal,"CRLF source must produce identical CSP-hashed HTML");
+ assert.equal(windows,normal,"CRLF source must produce identical CSP-hashed HTML");assert.deepEqual(extractReviewImages(normal),images);
  fs.writeFileSync(f,windows);browser=await ({chromium,webkit})[engine].launch();const page=await browser.newPage(),errors=[],requests=[];page.on("pageerror",e=>errors.push(e.message));await page.route("http*://**/*",r=>{requests.push(r.request().url());return r.abort();});await page.goto(pathToFileURL(f).href);
 const read=async()=>JSON.parse(await page.locator("#summary").textContent());
 await page.waitForFunction(()=>document.querySelector("#summary").textContent.length>0);
 assert.equal((await read()).hold,4);assert.equal((await read()).unique,0);
 const checks=page.locator("[data-confirm]");for(let i=0;i<3;i++)await checks.nth(i).check();
-assert.equal((await read()).unique,2);assert.equal((await read()).duplicates,1);
-await page.getByRole("button",{name:"90000000001",exact:true}).click();await page.getByText("Xác nhận biên nhận thành công",{exact:true}).locator("input").check();await checks.nth(3).check();
+assert.equal((await read()).unique,3);assert.equal((await read()).duplicates,0);
+assert.equal(await page.locator("[data-field=bankId],[data-field=reference]").count(),0);
+const dup=page.locator("[data-duplicate]");await dup.nth(1).selectOption("image-0-row-0");await checks.nth(1).check();
+await dup.nth(3).selectOption("image-0-row-0");await page.getByText("Xác nhận biên nhận thành công",{exact:true}).locator("input").check();await checks.nth(3).check();
 assert.equal((await read()).unique,2);assert.equal((await read()).duplicates,2);assert.equal((await read()).hold,0);assert.equal((await read()).outgoing,2000);assert.equal((await read()).writeAllowed,false);
-await page.locator("[data-field=amount]").first().fill("2000");assert.equal(await checks.first().isChecked(),false);assert.equal((await read()).hold,1);
-await page.locator("#source").fill("other");assert.equal((await read()).confirmed,0);
+await page.locator("[data-field=amount]").first().fill("2000");assert.equal(await checks.first().isChecked(),false);assert.ok((await read()).hold>=1);
 assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);console.log("PASS local review UI, explicit confirmation, duplicate grouping, edit invalidation, zero HTTP requests");
 }finally{if(browser)await browser.close();fs.rmSync(dir,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});

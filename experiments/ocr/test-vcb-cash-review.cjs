@@ -1,0 +1,14 @@
+"use strict";
+const assert=require("node:assert/strict"),{planCashReview}=require("./vcb-cash-review.cjs");
+const mk=(id,more={},duplicateOf=null)=>({observationId:id,duplicateOf,confirmed:{byUser:true,kind:"history",amount:1000,direction:"out",when:{date:"2026-01-01",time:"09:10:11"},...more}});
+assert.equal(planCashReview([mk("a"),mk("b")]).unique.length,2);
+assert.equal(planCashReview([mk("a"),mk("b",{},"a")]).duplicateObservations,1);
+assert.equal(planCashReview([mk("a"),mk("b",{amount:2000},"a")]).hold.length,2);
+assert.equal(planCashReview([mk("a"),mk("b",{},"x")]).hold.length,1);
+assert.equal(planCashReview([mk("a"),mk("b",{kind:"receipt",status:"success",when:{date:"2026-01-01",time:"09:10"}},"a")]).outgoing,1000);
+assert.equal(planCashReview([mk("a",{kind:"receipt"})]).hold.length,1);
+assert.equal(planCashReview([mk("a",{when:{date:"2026-02-30",time:"09:10"}})]).hold.length,1);
+assert.equal(planCashReview([mk("a",{direction:"in"})]).incoming,1000);
+assert.equal(planCashReview([mk("a",{byUser:false})]).hold.length,1);
+assert.equal(planCashReview([mk("a"),mk("b",{},"a"),mk("c",{},"b")]).hold.length,1);
+console.log("PASS four-field review, explicit duplicates, no automatic merge or writes");

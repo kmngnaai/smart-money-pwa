@@ -29,6 +29,9 @@ jobs:
           node experiments/ocr/test-private-benchmark.cjs
           node --check experiments/ocr/vcb-confirmed-plan.cjs
           node experiments/ocr/test-vcb-confirmed-plan.cjs
+          node --check experiments/ocr/vcb-cash-review.cjs
+          node experiments/ocr/test-vcb-cash-review.cjs
+          node --check experiments/ocr/rebuild-local-review.cjs
           node --check experiments/ocr/vcb-local-review.cjs
           node --check experiments/ocr/test-vcb-local-review.cjs
       - name: Existing pure regression
