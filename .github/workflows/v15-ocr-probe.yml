@@ -31,6 +31,8 @@ jobs:
           node experiments/ocr/test-vcb-confirmed-plan.cjs
           node --check experiments/ocr/vcb-cash-review.cjs
           node experiments/ocr/test-vcb-cash-review.cjs
+          node --check experiments/ocr/vcb-reconcile.cjs
+          node experiments/ocr/test-vcb-reconcile.cjs
           node --check experiments/ocr/rebuild-local-review.cjs
           node --check experiments/ocr/vcb-local-review.cjs
           node --check experiments/ocr/test-vcb-local-review.cjs

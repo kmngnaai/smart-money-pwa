@@ -1,0 +1,18 @@
+"use strict";
+const assert=require("node:assert/strict"),C=require("../../core.js"),{reconcileCash}=require("./vcb-reconcile.cjs");
+const state=C.initial(),row=(id,amount,date,payment="Chuyển khoản",type="Chi")=>({id,amount,date,payment,type,category:type==="Chi"?"Khác":"Thu khác",note:""});
+state.rows=[row("a",10000,"2026-01-01T09:10:11+07:00"),row("b",20000,"2026-01-01T09:20:44+07:00"),row("c",30500,"2026-01-02T09:30:00+07:00"),row("d",40000,"2026-01-01T10:00:00+07:00","Tiền mặt"),row("e",50000,"2026-01-01T11:00:00+07:00","Chuyển khoản","Thu")];
+const g=(key,amount,time="09:10:11",date="2026-01-01",direction="out")=>({key,amount,when:{date,time},direction,observationIds:[key]});
+const before=JSON.stringify(state);
+const p=reconcileCash([g("1",10000),g("2",20000,"09:20:00"),g("3",30000,"09:30:00"),g("4",40000,"10:00:00"),g("5",50000,"11:00:00"),g("6",50000,"11:00:00","2026-01-01","in"),g("7",90000),g("8",10000)],state,C);
+assert.deepEqual(p.rows.map(r=>r.status),["POSSIBLE_MATCH","POSSIBLE_MATCH","POSSIBLE_MATCH","POSSIBLE_MATCH","NOT_FOUND","EXACT_FIELDS_REVIEW","NOT_FOUND","POSSIBLE_MATCH"]);
+assert.equal(p.rows[0].sharedCandidate,true);assert.equal(p.rows[1].candidates[0].reason,"NEAR_TIME");assert.equal(p.rows[2].candidates[0].deltaAmount,500);
+assert.equal(p.rows[3].candidates[0].payment,"Tiền mặt");
+assert.equal(p.rows[5].candidates[0].id,"e");
+assert.equal(reconcileCash([g("m",20000,"09:20")],state,C).rows[0].status,"EXACT_FIELDS_REVIEW");
+assert.equal(p.writeAllowed,false);assert.equal(JSON.stringify(state),before);
+assert.throws(()=>reconcileCash([g("bad",10000,"24:00")],state,C));
+assert.throws(()=>reconcileCash([g("bad",10000,"09:00","2026-02-30")],state,C));
+assert.throws(()=>reconcileCash([g("same",10000),g("same",20000)],state,C));
+assert.throws(()=>reconcileCash([],{},C));
+console.log("PASS read-only reconciliation, exact/near candidates, ambiguous one-to-many, no writes");
