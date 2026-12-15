@@ -34,5 +34,27 @@ function reconcileCash(groups,ledger,C){
  for(const r of results){r.sharedCandidate=r.candidates.some(c=>claims.get(c.id).length>1);if(r.sharedCandidate)r.status="POSSIBLE_MATCH";}
  return {rows:results,ledgerCount:state.rows.length,writeAllowed:false};
 }
-const MoneyBankReconcile={reconcileCash};
+// Called only inside the existing ledger read/write transaction, before any put().
+function prepareBankSave(request,ledger,catalog,C,K,now=Date.now()){
+ const g=request.group;
+ const current=reconcileCash([g],ledger,C).rows[0];
+ if(!Array.isArray(request.reviewedCandidates)||JSON.stringify(current.candidates)!==JSON.stringify(request.reviewedCandidates))throw Error("Sổ thu chi đã thay đổi. Đọc lại sổ và kiểm tra trùng trước khi lưu.");
+ if(current.candidates.length&&request.separate!==true)throw Error("Cần xác nhận đây là giao dịch riêng, không phải khoản đã ghi.");
+ const type=g.direction==="out"?"Chi":"Thu",time=g.when.time.length===5?g.when.time+":00":g.when.time,date=new Date(g.when.date+"T"+time+"+07:00").toISOString();
+ if(Date.parse(date)>now)throw Error("Ngày giờ giao dịch không được sau hiện tại.");
+ const choice=request.categoryKey;
+ let category,customId=null;
+ if(typeof choice==="string"&&choice.startsWith("builtin:")){
+  category=choice.slice(8);if(!C.cats[type].includes(category)||category!==request.categoryName)throw Error("Chọn danh mục hợp lệ.");
+ }else{
+  const c=K.validate(catalog).find(c=>c.id===choice&&c.type===type&&!c.archived&&c.name===request.categoryName);
+  if(!c)throw Error("Danh mục đã thay đổi hoặc chưa được chọn. Đọc lại sổ.");
+  category=K.fallback(type);customId=c.id;
+ }
+ if(!C.pays.includes(request.payment)||typeof request.note!=="string")throw Error("Chọn phương thức thanh toán hợp lệ.");
+ const row={id:request.id,type,amount:g.amount,category,payment:request.payment,note:request.note.trim(),date};
+ if(!C.validRow(row))throw Error("Thông tin giao dịch không hợp lệ.");
+ return {kind:"save",row,edit:false,expected:null,expectedLink:null,customId,categoryConfirmed:true};
+}
+const MoneyBankReconcile={reconcileCash,prepareBankSave};
 if(typeof module!=="undefined")module.exports=MoneyBankReconcile;
