@@ -166,6 +166,62 @@ async function main(){
   await tab(p,"settings");await p.locator("#categoryCloudCheck").click();await catStatus(p,"Đã đồng bộ (1)");await tab(p,"history");await p.locator(".record").filter({hasText:"synthetic category cloud"}).filter({hasText:"Synthetic cloud renamed"}).waitFor();
   assert.equal(JSON.stringify(remote),ledgerAfterCustom);assert.equal(writes,writesAfterCustom);assert.equal(JSON.parse(remote.json).rows.find(r=>r.note==="synthetic category cloud").category,"Khác");
   console.log("PASS category Cloud opt-in, denial, cross-device assignment/template/rename, ledger unchanged by metadata");
+  // P6: exercise the actual bank UI and same mock Firebase payload read by R3.
+  const bankGroups=[{key:"p6-expense",amount:32123,direction:"out",when:{date:"2026-01-15",time:"12:34:56"}},{key:"p6-income",amount:76543,direction:"in",when:{date:"2026-01-15",time:"12:35:00"}}];
+  const bankFile={name:"synthetic-bank.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({format:"smart-money-bank-review-v1",groups:bankGroups}))};
+  const importBank=async(page)=>{await tab(page,"history");if(await page.locator("#bankReview").getAttribute("open")===null)await page.locator("#bankReview summary").click();await page.locator("#bankImport").setInputFiles(bankFile);await page.locator('[data-bank-key="p6-income"]').waitFor();};
+  const bankStart=await snap(p),remoteStart=JSON.stringify(remote),writesStart=writes;
+  assert.equal(bankStart.state.rows.length,5);
+  await importBank(p);assert.deepEqual(await snap(p),bankStart);assert.equal(writes,writesStart);
+  assert.equal(await p.locator('[data-bank-key="p6-expense"]').getAttribute("data-bank-status"),"NOT_FOUND");
+  await p.locator('[data-bank-key="p6-expense"]').getByRole("button",{name:"Thêm",exact:true}).click();
+  await p.locator("#bankCategory").selectOption({label:"Synthetic cloud renamed"});await p.locator("#bankPayment").selectOption("Chuyển khoản");await p.locator("#bankNote").fill("P6 synthetic bank expense");
+  assert.deepEqual(await snap(p),bankStart);assert.equal(writes,writesStart);
+  a.offline(true);await p.getByRole("button",{name:"Lưu giao dịch này",exact:true}).click();await waitRows(p,6);
+  await p.locator('[data-bank-key="p6-expense"][data-bank-status="SAVED"]').waitFor();
+  await p.waitForFunction(()=>document.getElementById("cloudStatus").classList.contains("negative"));
+  const expense=(await snap(p)).state.rows.find(r=>r.note==="P6 synthetic bank expense");
+  assert.equal(expense.date,"2026-01-15T05:34:56.000Z");assert.equal(expense.type,"Chi");assert.equal(expense.amount,32123);
+  assert.equal(JSON.stringify(remote),remoteStart);assert.equal(writes,writesStart);
+  a.offline(false);await tab(p,"settings");await p.locator("#cloudCheck").click();await status(p);
+  await p.waitForFunction(async id=>(await MoneyCategoryStore.snapshot()).meta?.base.links.some(l=>l.rowId===id),expense.id);
+  assert.deepEqual(JSON.parse(remote.json).rows.find(r=>r.id===expense.id),expense);
+  assert.equal(writes,writesStart+1);
+  await tab(p,"history");await p.locator('[data-bank-key="p6-income"][data-bank-status="NOT_FOUND"]').waitFor();
+  await p.locator('[data-bank-key="p6-income"]').getByRole("button",{name:"Thêm",exact:true}).click();
+  await p.locator("#bankCategory").selectOption("builtin:Thu khác");await p.locator("#bankPayment").selectOption("Chuyển khoản");await p.locator("#bankNote").fill("P6 synthetic bank income");
+  await p.getByRole("button",{name:"Lưu giao dịch này",exact:true}).click();await waitRows(p,7);await status(p);
+  await p.locator('[data-bank-key="p6-income"][data-bank-status="SAVED"]').waitFor();
+  const bankEnd=await snap(p),income=bankEnd.state.rows.find(r=>r.note==="P6 synthetic bank income");
+  assert.equal(income.date,"2026-01-15T05:35:00.000Z");assert.equal(income.type,"Thu");assert.equal(income.amount,76543);
+  assert.equal(writes,writesStart+2);
+  for(const old of bankStart.state.rows)assert.deepEqual(bankEnd.state.rows.find(r=>r.id===old.id),old);
+  assert.deepEqual(JSON.parse(remote.json).rows.find(r=>r.id===income.id),income);
+  await tab(q,"settings");await q.locator("#cloudCheck").click();await status(q);await waitRows(q,7);
+  await q.locator("#categoryCloudCheck").click();await q.waitForFunction(async id=>(await MoneyCategoryStore.snapshot()).data.links.some(l=>l.rowId===id),expense.id);
+  assert.deepEqual((await snap(q)).state.rows.slice().sort((a,b)=>a.id.localeCompare(b.id)),bankEnd.state.rows.slice().sort((a,b)=>a.id.localeCompare(b.id)));
+  await importBank(q);
+  for(const key of ["p6-expense","p6-income"])assert.equal(await q.locator('[data-bank-key="'+key+'"]').getAttribute("data-bank-status"),"EXACT_FIELDS_REVIEW");
+  assert.equal((await snap(q)).state.rows.length,7);assert.equal(writes,writesStart+2);
+  await tab(q,"report");await q.locator("#dateFrom").fill("2026-01-15");await q.locator("#dateTo").fill("2026-01-15");
+  assert.equal(await q.locator("#income").textContent(),"76.543 đ");assert.equal(await q.locator("#expense").textContent(),"32.123 đ");assert.equal(await q.locator("#net").textContent(),"44.420 đ");assert.equal(await q.locator("#count").textContent(),"2");
+  assert.match(await q.locator("#groups").textContent(),/Synthetic cloud renamed/);
+  // Actual Widget R3 reader against exact payload produced by the PWA, not a hand-built ledger.
+  const widgetSrc=fs.readFileSync(path.join(__dirname,"widget/SmartMoneyWidgetR3.js"),"utf8");
+  const {makeWidgetCloud,modelR3}=new Function(widgetSrc.slice(0,widgetSrc.indexOf("async function requestJSON("))+"\nreturn {makeWidgetCloud,modelR3};")();
+  const vaultMap=new Map(),widgetCalls=[],now=new Date(2026,0,15,18);
+  const widget=makeWidgetCloud({now:()=>now,vault:{get:k=>vaultMap.get(k)??null,set:(k,v)=>vaultMap.set(k,v),remove:k=>vaultMap.delete(k)},request:async(url,opt)=>{
+   widgetCalls.push({url,method:opt.method});
+   if(url.includes("signInWithPassword"))return {status:200,data:{localId:"owner",idToken:"test-token",refreshToken:"test-refresh"}};
+   if(url.includes("securetoken"))return {status:200,data:{user_id:"owner",id_token:"test-token",refresh_token:"test-refresh"}};
+   assert.ok(url.includes("/users/owner/money-v1.json?auth=")&&opt.method==="GET");return {status:200,data:remote};
+  }});
+  const live=await widget.signIn("fixture@example.test","fixture"),fresh=await widget.refreshSummary();
+  assert.equal(live.kind,"live");assert.equal(fresh.kind,"live");assert.equal(fresh.summary.expense,32123);assert.equal(fresh.summary.count,2);
+  const expectedMonth=JSON.parse(remote.json).rows.filter(r=>{const d=new Date(r.date);return r.type==="Chi"&&d.getFullYear()===2026&&d.getMonth()===0&&d.getDate()<=15;}).reduce((sum,r)=>sum+r.amount,0);
+  assert.equal(fresh.summary.monthExpense,expectedMonth);assert.equal(modelR3("summary",fresh,false,now).amount,"32.123 đ");
+  assert.ok(widgetCalls.filter(c=>c.url.includes("firebasedatabase.app")).every(c=>c.method==="GET"));assert.equal(writes,writesStart+2);
+  console.log("PASS P6 bank UI -> offline local commit -> Cloud retry -> second device -> custom category report -> actual Widget R3 read; reimport no write");
   console.log("PASS browser IndexedDB, native input, first backup, opt-in migration, cross-context, quick route, offline retry, delete");
  }finally{for(const c of contexts)await c.close();await browser.close();server.close();}
 }
