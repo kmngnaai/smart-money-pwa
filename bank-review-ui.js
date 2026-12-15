@@ -109,12 +109,12 @@
  });
  $("bankOcrClose").addEventListener("click",()=>{if(!importing)closeOcr();});
  window.addEventListener("message",async e=>{
-  if(ocrPanel.hidden||e.origin!==location.origin||e.source!==frame.contentWindow||e.data?.type!=="smart-money-bank-ocr-reviewed-v1"||saving||importing)return;
+  if(ocrPanel.hidden||e.origin!==location.origin||e.source!==frame.contentWindow||!["smart-money-bank-ocr-reviewed-v1","smart-money-bank-ocr-append-v2"].includes(e.data?.type)||saving||importing)return;
   importing=true;++generation;clearDraft();$("bankImport").disabled=true;$("bankRefresh").disabled=true;$("bankClear").disabled=true;
-  let error=null,accepted=false;
-  try{const next=MoneyBankReconcile.validateGroups(e.data.groups,MoneyCore);accepted=await editQueue(next);}
+  let error=null,accepted=false;const append=e.data.type==="smart-money-bank-ocr-append-v2";let keys=[];
+  try{const next=MoneyBankReconcile.validateGroups(e.data.groups,MoneyCore);keys=next.map(g=>g.key);if(append){const snap=await window.MoneyBankStore.snapshot();await window.MoneyBankStore.replaceQueue(snap.queue,next,true);accepted=true;}else accepted=await editQueue(next);}
   catch(e){error=e.message;}
-  finally{importing=false;$("bankImport").disabled=false;$("bankRefresh").disabled=false;if(accepted)closeOcr();await compare();if(error)status.textContent="Không lưu được danh sách OCR: "+error;}
+  finally{importing=false;$("bankImport").disabled=false;$("bankRefresh").disabled=false;if(append){frame.contentWindow?.postMessage({type:"smart-money-bank-ocr-append-result-v2",ok:accepted,keys,error},location.origin);}else if(accepted)closeOcr();await compare();if(error)status.textContent="Không lưu được danh sách OCR: "+error;}
  });
  $("bankRefresh").addEventListener("click",()=>compare());
  filter.addEventListener("change",()=>{if(!saving&&!importing){clearDraft();render();}});

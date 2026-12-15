@@ -46,3 +46,9 @@ assert.throws(()=>M.markQueueSaved(queue,{batchId:"batch",group:{...clean,amount
 assert.throws(()=>M.validateQueue({...queue,saved:[{key:"other",rowId:"x"}]},C));
 assert.deepEqual(M.validateGroups([{...group,bankId:"not persisted"}],C),[clean]);
 console.log("PASS durable queue validation, exact batch/group guard, replay protection and privacy");
+
+const appended=M.appendQueue(savedQueue,[g("extra",45678,"13:00")],C,"unused");
+assert.equal(appended.batchId,"batch");assert.deepEqual(appended.saved,savedQueue.saved);assert.equal(appended.groups.length,2);
+assert.deepEqual(M.appendQueue(appended,[clean],C,"unused"),appended);
+assert.throws(()=>M.appendQueue(appended,[{...clean,amount:2}],C,"unused"),/không ghi đè/);
+console.log("PASS queue append, preserve saved, repeated image key idempotent, conflict rejected");

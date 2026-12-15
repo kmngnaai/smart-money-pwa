@@ -42,8 +42,8 @@ function makePipeline(L,E,{onEvidence=null,receiptProbe=false,cashOnly=false}={}
    return (await worker.recognize(t)).data.text.trim();
   }finally{t.width=t.height=1;}
  }
- async function history(c,worker){
-  const w=c.width,h=c.height,layout=L.detectLayout(rgb(c),w,h),rows=[];
+ async function history(c,worker,detected=null){
+  const w=c.width,h=c.height,layout=detected||L.detectLayout(rgb(c),w,h),rows=[];
   if(layout.rows.length>80)throw Error("Too many candidate rows");
   for(const r of layout.rows){
    const wideBox=[Math.floor(w*.025),r.top,Math.floor(w*.62),r.bottom];
@@ -77,9 +77,19 @@ function makePipeline(L,E,{onEvidence=null,receiptProbe=false,cashOnly=false}={}
   return {kind:"receipt",rows:[final],warnings:[]};
  }
  async function scan(blob,kind,worker){
-  if(!["history","receipt"].includes(kind))throw Error("Choose image type");
+  if(!["history","receipt","auto"].includes(kind))throw Error("Choose image type");
   const c=await decode(blob);
-  try{return kind==="history"?await history(c,worker):await receipt(c,worker);}
+  try{
+   if(kind!=="auto")return kind==="history"?await history(c,worker):await receipt(c,worker);
+   if(!cashOnly)throw Error("Auto layout requires cash-only mode");
+   const layout=L.detectLayout(rgb(c),c.width,c.height);
+   // Layout proposes the scan type only. Amount/direction/date still require OCR evidence.
+   if(layout.rows.length&&layout.separators.length)return await history(c,worker,layout);
+   const r=await receipt(c,worker),v=r.rows[0]?.reviewFields;
+   if(v?.status==="success"||(!layout.rows.length&&v?.amount&&v?.direction))return r;
+   if(layout.rows.length)return await history(c,worker,layout);
+   return {...r,kind:"unknown",warnings:["UNKNOWN_LAYOUT"]};
+  }
   finally{c.width=c.height=1;}
  }
  return {scan};

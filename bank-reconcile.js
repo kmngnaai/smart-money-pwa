@@ -81,5 +81,12 @@ function markQueueSaved(raw,request,rowId,C){
  if(q.saved.some(x=>x.key===g.key))throw Error("Khoản này đã được lưu từ danh sách chờ.");
  return validateQueue({...q,saved:[...q.saved,{key:g.key,rowId}]},C);
 }
-const MoneyBankReconcile={reconcileCash,prepareBankSave,queueKey,validateGroups,validateQueue,markQueueSaved};
+function appendQueue(raw,groups,C,batchId){
+ const current=validateQueue(raw,C),incoming=validateGroups(groups,C);
+ if(!current)return validateQueue({format:"smart-money-bank-queue-v1",batchId,groups:incoming,saved:[]},C);
+ const merged=[...current.groups],byKey=new Map(merged.map(g=>[g.key,g]));
+ for(const g of incoming){const old=byKey.get(g.key);if(old){if(JSON.stringify(old)!==JSON.stringify(g))throw Error("Dòng ảnh đã có nhưng thông tin khác. Kiểm tra danh sách cũ, không ghi đè.");continue;}merged.push(g);byKey.set(g.key,g);}
+ return validateQueue({...current,groups:merged},C);
+}
+const MoneyBankReconcile={reconcileCash,prepareBankSave,queueKey,validateGroups,validateQueue,markQueueSaved,appendQueue};
 if(typeof module!=="undefined")module.exports=MoneyBankReconcile;
