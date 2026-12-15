@@ -50,8 +50,14 @@ try{
  const durable=await p.evaluate(()=>MoneyBankStore.snapshot());assert.equal(durable.queue.saved[0].rowId,added.id);
  const replay=await p.evaluate(async q=>{const g=q.groups[1],s=await MoneyBankStore.snapshot();return MoneyBankStore.save({batchId:q.batchId,group:g,reviewedCandidates:MoneyBankReconcile.reconcileCash([g],s.state,MoneyCore).rows[0].candidates,separate:true,categoryKey:"builtin:Khác",categoryName:"Khác",payment:"Chuyển khoản",note:"replay"});},durable.queue);
  assert.equal(replay,null);assert.deepEqual(await snap(),after);
- p.once("dialog",d=>d.dismiss());await p.locator("#bankClear").click();await p.locator('[data-bank-key="b"][data-bank-status="SAVED"]').waitFor();
- p.once("dialog",d=>d.accept());await p.locator("#bankClear").click();await p.waitForFunction(()=>document.querySelectorAll("[data-bank-key]").length===0&&document.getElementById("bankStatus").textContent.includes("0 giao dịch từ ảnh"));
+ // Wait for each actual dialog and the completed queue refresh before the next click.
+ const clearQueue=async accept=>{
+  const handled=new Promise((resolve,reject)=>p.once("dialog",async d=>{try{assert.match(d.message(),/Xóa danh sách chờ/);await (accept?d.accept():d.dismiss());resolve();}catch(e){reject(e);}}));
+  await Promise.all([handled,p.locator("#bankClear").click()]);
+ };
+ await clearQueue(false);await p.waitForFunction(()=>!document.getElementById("bankClear").disabled&&document.querySelector('[data-bank-key="b"][data-bank-status="SAVED"]'));
+ assert.deepEqual((await p.evaluate(()=>MoneyBankStore.snapshot())).queue,durable.queue);
+ await clearQueue(true);await p.waitForFunction(()=>document.querySelectorAll("[data-bank-key]").length===0&&document.getElementById("bankStatus").textContent.includes("0 giao dịch từ ảnh"));
  assert.equal((await p.evaluate(()=>MoneyBankStore.snapshot())).queue,null);
  assert.deepEqual(await snap(),after);assert.deepEqual(errors,[]);assert.equal(external,0);
  console.log("PASS app bank list, actual local snapshot, explicit single add, stale ledger rejection, custom category, saved status, durable reload, replay rejected, invalid import and explicit clear without ledger writes");

@@ -1,0 +1,3 @@
+# P6q gate follow-up
+
+CI 49475007119: parser-regression PASS; Chromium failed in test-bank-app dialog.accept "already handled" at line 54, after OCR/review passed; WebKit OCR probe exceeded existing 180s deadline before bank-app test. Test originally started second confirmation before first asynchronous dialog/refresh completed. Await each actual dialog handler and cancellation refresh, assert persisted queue unchanged on cancel. No runtime change, no timeout increase, no skipped assertions. Re-run unchanged OCR on WebKit; if repeated, isolate startup/recognition stage before tuning. No PWA OCR integration until queue gate clears. Main unchanged.
