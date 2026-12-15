@@ -29,6 +29,8 @@ jobs:
           node experiments/ocr/test-private-benchmark.cjs
           node --check experiments/ocr/vcb-confirmed-plan.cjs
           node experiments/ocr/test-vcb-confirmed-plan.cjs
+          node --check experiments/ocr/vcb-local-review.cjs
+          node --check experiments/ocr/test-vcb-local-review.cjs
       - name: Existing pure regression
         run: |
           for f in category-backup.js category-sync.js category-cloud-ui.js core.js categories.js categories-ui.js extra.js templates.js templates-sync.js templates-cloud-ui.js report-ui.js app.js sw.js cloud-p1.js cloud-sync.js cloud-ui.js keypad-side.js; do node --check "$f" || exit 1; done
@@ -57,3 +59,4 @@ jobs:
         run: |
           node --check experiments/ocr/probe.cjs
           node experiments/ocr/probe.cjs
+          node experiments/ocr/test-vcb-local-review.cjs
