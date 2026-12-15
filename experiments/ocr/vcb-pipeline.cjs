@@ -1,6 +1,6 @@
 "use strict";
 // Browser-only read-only adapter. The caller owns a single local Tesseract worker.
-function makePipeline(L,E,{onEvidence=null,receiptProbe=false}={}){
+function makePipeline(L,E,{onEvidence=null,receiptProbe=false,cashOnly=false}={}){
  const maxPixels=16000000;
  function canvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c;}
  async function decode(blob){
@@ -48,8 +48,8 @@ function makePipeline(L,E,{onEvidence=null,receiptProbe=false}={}){
   for(const r of layout.rows){
    const wideBox=[Math.floor(w*.025),r.top,Math.floor(w*.62),r.bottom];
    const referenceBox=[Math.floor(w*.025),Math.max(r.top,r.bottom-Math.round(w*.14)),Math.floor(w*.62),r.bottom];
-   const input={wide:await pair(c,wideBox,worker,6),id:await pair(c,r.idBox,worker,7),date:await pair(c,r.dateBox,worker,7,{whitelist:"0123456789:- ",pad:24}),reference:await pair(c,referenceBox,worker,6),amount:await pair(c,r.amountBox,worker,7),amountCheck:[await checkAmount(c,r,worker)],clipped:r.edgeTop||r.edgeBottom,ambiguous:r.ambiguous};
-   const result=E.history(input);if(onEvidence)onEvidence("history",input,result);rows.push(result);
+   const input={wide:await pair(c,wideBox,worker,6),...(cashOnly?{}:{id:await pair(c,r.idBox,worker,7)}),date:await pair(c,r.dateBox,worker,7,{whitelist:"0123456789:- ",pad:24}),...(cashOnly?{}:{reference:await pair(c,referenceBox,worker,6)}),amount:await pair(c,r.amountBox,worker,7),amountCheck:[await checkAmount(c,r,worker)],clipped:r.edgeTop||r.edgeBottom,ambiguous:r.ambiguous};
+   const result=cashOnly?E.cashHistory(input):E.history(input);if(onEvidence)onEvidence("history",input,result);rows.push(result);
   }
   return {kind:"history",rows,warnings:rows.length?[]:["NO_LAYOUT_ROWS"]};
  }
@@ -58,19 +58,23 @@ function makePipeline(L,E,{onEvidence=null,receiptProbe=false}={}){
   // VCB dark receipt template; no auto classification or inference from color.
   const full=await pair(c,box(.02,.04,.98,.91),worker,6);
   const headline=await pair(c,box(.12,.18,.88,.35),worker,6);
-  const id=await pair(c,box(.04,.82,.96,.89),worker,6);
-  const numericId=await pair(c,box(.66,.83,.95,.882),worker,7,{whitelist:"0123456789",pad:24});
-  const input={full,headline,id,numericId},result=E.receipt(input);
+  const input={full,headline};
+  if(!cashOnly){
+   input.id=await pair(c,box(.04,.82,.96,.89),worker,6);
+   input.numericId=await pair(c,box(.66,.83,.95,.882),worker,7,{whitelist:"0123456789",pad:24});
+  }
+  const result=cashOnly?null:E.receipt(input);
   // Opt-in diagnostic crops for VCB dark receipts. Never feed these into the acceptance gate yet.
-  if(receiptProbe){
+  if(receiptProbe||cashOnly){
    input.targetedAmount=await pair(c,box(.27,.246,.73,.296),worker,7,{pad:24});
    input.targetedStatus=await pair(c,box(.25,.202,.75,.242),worker,7,{pad:24});
    input.targetedRecipient=await pair(c,box(.055,.392,.94,.445),worker,7,{pad:24});
    input.targetedTransfer=await pair(c,box(.055,.758,.94,.822),worker,6,{pad:24});
   }
-  if(receiptProbe)result.reviewFields=E.receiptReview(input,result);
-  if(onEvidence)onEvidence("receipt",input,result);
-  return {kind:"receipt",rows:[result],warnings:[]};
+  const final=cashOnly?E.cashReceipt(input):result;
+  if(receiptProbe&&!cashOnly)final.reviewFields=E.receiptReview(input,final);
+  if(onEvidence)onEvidence("receipt",input,final);
+  return {kind:"receipt",rows:[final],warnings:[]};
  }
  async function scan(blob,kind,worker){
   if(!["history","receipt"].includes(kind))throw Error("Choose image type");

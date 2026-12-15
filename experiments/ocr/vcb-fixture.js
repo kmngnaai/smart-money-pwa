@@ -17,5 +17,9 @@ window.runVcbPipelineProbe=async function(worker){
  z.fillText("Giao dich thanh cong!",579,470);z.fillText("125,000 VND",579,550);z.font="38px sans-serif";z.fillText("09:19 08/02/2026",579,635);
  z.textAlign="left";z.fillText("Tai khoan nhan DEMO",80,850);z.fillText("Hinh thuc chuyen Chuyen tien trong",80,1450);z.fillText("Ma giao dich",80,1765);z.textAlign="right";z.fillText("90000000003",1080,1765);
  const receipt=await pipe.scan(await png(r),"receipt",worker);
- return {history,receipt,evidence};
+ const cashEvidence=[];let cashCalls=0;
+ const counted={setParameters:(...args)=>worker.setParameters(...args),recognize:(...args)=>{cashCalls++;return worker.recognize(...args);}};
+ const cashPipe=window.VCBPipeline(L,E,{cashOnly:true,onEvidence:(kind,input,result)=>cashEvidence.push({kind,input,result})});
+ const cashHistory=await cashPipe.scan(await png(c),"history",counted),cashReceipt=await cashPipe.scan(await png(r),"receipt",counted);
+ return {history,receipt,evidence,cashHistory,cashReceipt,cashEvidence,cashCalls};
 };

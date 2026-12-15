@@ -128,26 +128,29 @@ async function run(){
   const scope=process.env.SM_BENCH_SCOPE||"all",indices=scanIndices(inputs,scope);
   const reviewOut=process.env.SM_REVIEW_OUT||null;
   if(reviewOut){assert.equal(scope,"all","Review requires all images");const parent=outside(path.dirname(path.resolve(reviewOut)));assert.equal(path.extname(reviewOut).toLowerCase(),".html");assert.equal(path.dirname(path.resolve(reviewOut)),parent,"Review path must be direct outside checkout");}
+  const cashOnly=process.env.SM_CASH_ONLY==="1";
+  if(cashOnly)assert.ok(reviewOut,"Cash-only mode requires local review export");
   const results=[],reviewImages=[];
   for(let round=0;round<(reviewOut?1:2);round++)for(const index of indices){
    stage="scan-"+(index+1);
    const x=inputs[index];
    // Playwright passes bytes directly to the local page; no image HTTP endpoint.
-   const r=await deadline(page.evaluate(async({base64,mime,kind})=>{
+   const r=await deadline(page.evaluate(async({base64,mime,kind,cashOnly})=>{
     const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0)),blob=new Blob([bytes],{type:mime});
-    const reads=[];let receiptReads=null;const evidence=VCBEvidence(VCBParser);const pipeline=VCBPipeline(VCBLayout,evidence,{receiptProbe:true,onEvidence:(type,input)=>{if(type==="history")reads.push([...input.amount,...input.amountCheck].map(s=>VCBParser.amount(s)));else if(type==="receipt")receiptReads=evidence.receiptProbeValues(input);}}),t=performance.now(),result=await pipeline.scan(blob,kind,window.privateWorker);
+    const reads=[];let receiptReads=null;const evidence=VCBEvidence(VCBParser);const pipeline=VCBPipeline(VCBLayout,evidence,{receiptProbe:true,cashOnly,onEvidence:(type,input)=>{if(type==="history")reads.push([...input.amount,...input.amountCheck].map(s=>VCBParser.amount(s)));else if(type==="receipt")receiptReads=evidence.receiptProbeValues(input);}}),t=performance.now(),result=await pipeline.scan(blob,kind,window.privateWorker);
     return {ms:Math.round(performance.now()-t),rows:result.rows,warnings:result.warnings,reads,receiptReads};
-   },{base64:fs.readFileSync(x.file).toString("base64"),mime:x.mime,kind:x.kind}),240000);
+   },{base64:fs.readFileSync(x.file).toString("base64"),mime:x.mime,kind:x.kind,cashOnly}),240000);
    if(reviewOut)reviewImages.push({kind:x.kind,dataUrl:"data:"+x.mime+";base64,"+fs.readFileSync(x.file).toString("base64"),rows:r.rows});
-   const metrics=x.expected?score(x.expected,r.rows):null;
-   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length,diagnostics:diagnose(x.expected,r.rows),...(x.kind==="history"?{amountPassScores:amountPassScores(x.expected,r.rows,r.reads)}:{receiptPassScores:receiptPassScores(x.expected,r.rows,r.receiptReads),receiptReviewScores:receiptReviewScores(x.expected,r.rows)})});
+   const expected=cashOnly&&x.expected?x.expected.map(({amount,direction,date,time})=>({amount,direction,date,time})).map(o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!==undefined))):x.expected;
+   const metrics=expected?score(expected,r.rows):null;
+   results.push({round,index:index+1,kind:x.kind,ms:r.ms,observations:r.rows.length,hold:r.rows.filter(y=>!y.identitySupported).length,review:r.rows.filter(y=>y.requiresReview).length,scoring:metrics,warnings:r.warnings.length,diagnostics:diagnose(expected,r.rows),...(x.kind==="history"?{amountPassScores:amountPassScores(x.expected,r.rows,r.reads)}:{receiptPassScores:receiptPassScores(expected,r.rows,r.receiptReads),receiptReviewScores:receiptReviewScores(expected,r.rows)})});
   }
   stage="privacy-gate";
   await deadline(page.evaluate(()=>window.privateWorker.terminate()),15000);
   assert.equal(external+rejected+pageErrors,0,"Privacy or runtime gate failure");
   if(reviewOut){stage="local-review-export";const {renderReview}=require("./vcb-local-review.cjs");fs.writeFileSync(reviewOut,renderReview(reviewImages),{flag:"wx",mode:0o600});}
   // Aggregate only: no paths, account details, image hashes, OCR text, amounts, dates or IDs.
-  console.log(JSON.stringify({engine,variant,scope,reviewExported:!!reviewOut,modelHashes,startupMs,externalRequests:external,rejectedRequests:rejected,pageErrors,results,acceptance:"MEASUREMENT_ONLY_NO_DEDUP"},null,2));
+  console.log(JSON.stringify({engine,variant,scope,cashOnly,reviewExported:!!reviewOut,modelHashes,startupMs,externalRequests:external,rejectedRequests:rejected,pageErrors,results,acceptance:"MEASUREMENT_ONLY_NO_DEDUP"},null,2));
  }catch(e){console.error("PRIVATE_BENCHMARK_BLOCKED stage="+stage+" (no private exception detail printed)");process.exitCode=1;}
  finally{if(browser)await browser.close();if(server?.listening)await new Promise(ok=>server.close(ok));}
 }

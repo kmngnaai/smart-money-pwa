@@ -102,6 +102,15 @@ const server=http.createServer((req,res)=>{
   assert.equal(receipt.rows.length,1);
   const r=receipt.rows[0];assert.equal(r.amount,125000,"Receipt exact amount");assert.equal(r.bankId,"90000000003","Receipt exact ID");assert.equal(r.when?.date,"2026-02-08");assert.equal(r.direction,"out");assert.ok(r.identitySupported&&r.requiresReview,"Receipt gate: "+JSON.stringify(r.issues));
   assert.ok(r.reviewFields&&r.reviewFields.requiresReview&&r.reviewFields.identitySupported===false,"Review suggestions must not assert identity");
+  const {cashHistory,cashReceipt,cashEvidence,cashCalls}=result.pipeline;
+  assert.deepEqual(cashHistory.rows.map(r=>r.amount),[125000,730000],"Cash-only exact signed amounts");
+  assert.deepEqual(cashHistory.rows.map(r=>r.direction),["out","out"]);
+  assert.deepEqual(cashHistory.rows.map(r=>r.when?.time),["09:10:11","09:10:12"]);
+  assert.equal(cashReceipt.rows.length,1);
+  assert.ok([...cashHistory.rows,...cashReceipt.rows].every(r=>r.bankId===null&&r.reference===null&&!r.identitySupported&&r.requiresReview));
+  assert.ok(cashEvidence.every(x=>!Object.hasOwn(x.input,"id")&&!Object.hasOwn(x.input,"numericId")&&!Object.hasOwn(x.input,"reference")));
+  assert.equal(cashCalls,26,"Two history rows x 7 calls plus receipt x 12 calls");
+  console.log("PASS cash-only four-field pipeline skips identity crops; 26 synthetic OCR calls");
   console.log("PASS synthetic PNG decode -> layout -> local OCR -> parser/evidence (history + receipt, review only)");
   assert.deepEqual(external,[],"External browser requests");
   assert.deepEqual(unexpected,[],"Unexpected local requests");

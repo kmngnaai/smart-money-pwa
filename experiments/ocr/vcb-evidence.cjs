@@ -87,6 +87,28 @@ function makeEvidence(P){
   result.bankIdOptions=[...new Set([...v.bankIdFull,...v.bankIdLabelled,...v.bankIdNumeric].filter(Boolean))].sort();
   return result;
  }
- return {history,receipt,receiptProbeValues,receiptReview};
+ // Cash review does not establish bank identity. Keep the same date and signed amount checks.
+ function cashHistory(input){
+  const issues=[],wide=group(input,"wide"),narrow=group(input,"date"),amount=group(input,"amount"),check=group(input,"amountCheck");
+  const when=compare("DATE",[...wide,...narrow],date,issues,4);
+  const a=compare("AMOUNT",[...amount,...check],signed,issues,3);
+  if(wide.length!==2||narrow.length!==2||amount.length!==2||check.length!==1)issues.push("MISSING_EVIDENCE_GROUP");
+  if(input.clipped)issues.push("EDGE_OR_CROPPED");
+  if(input.ambiguous)issues.push("AMBIGUOUS_LAYOUT");
+  return {bank:"VCB",kind:"history",bankId:null,reference:null,when,amount:a?.amount??null,direction:a?.direction??null,amountConsensus:a!==null,identitySupported:false,issues:[...new Set(issues)],requiresReview:true};
+ }
+ function cashReceipt(input){
+  const issues=[],full=group(input,"full"),head=group(input,"headline");
+  const when=compare("DATE",[...full,...head],s=>receiptRow(s).when,issues,4);
+  const v=receiptReview(input,{when,bankId:null});
+  if([full,head,...["targetedAmount","targetedStatus","targetedRecipient","targetedTransfer"].map(k=>group(input,k))].some(a=>a.length!==2))issues.push("MISSING_EVIDENCE_GROUP");
+  if(input.clipped)issues.push("EDGE_OR_CROPPED");
+  if(v.status!=="success")issues.push("SUCCESS_UNCONFIRMED");
+  if(v.amount===null)issues.push("AMOUNT_UNCONFIRMED");
+  if(v.direction===null)issues.push("DIRECTION_UNCONFIRMED");
+  const reviewFields={amount:v.amount,direction:v.direction,when:v.when,status:v.status,requiresReview:true,identitySupported:false};
+  return {bank:"VCB",kind:"receipt",bankId:null,reference:null,when,amount:v.amount,direction:v.direction,amountConsensus:false,identitySupported:false,issues:[...new Set(issues)],requiresReview:true,reviewFields};
+ }
+ return {history,receipt,receiptProbeValues,receiptReview,cashHistory,cashReceipt};
 }
 module.exports=makeEvidence;

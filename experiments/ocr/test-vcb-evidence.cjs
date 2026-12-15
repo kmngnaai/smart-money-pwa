@@ -52,3 +52,14 @@ assert.equal(E.receiptReview({...realPattern,clipped:true}).amount,null);
 assert.equal(E.receiptReview({...realPattern,targetedRecipient:["",""]}).direction,null);
 assert.deepEqual(E.receipt(realPattern),strict);
 console.log("PASS receipt review suggestions isolated from strict identity and amount gate");
+
+const cash=E.cashHistory({wide:[w,w],date:[d,d],amount:[amount,amount],amountCheck:[amount]});
+assert.equal(cash.amount,125000);assert.equal(cash.direction,"out");assert.equal(cash.bankId,null);assert.equal(cash.identitySupported,false);assert.deepEqual(cash.issues,[]);
+const positive=amount.replace("-","+");
+assert.equal(E.cashHistory({wide:[w,w],date:[d,d],amount:[positive,positive],amountCheck:[positive]}).direction,"in");
+assert.equal(E.cashHistory({wide:[w,w],date:[d,d],amount:[amount,amount],amountCheck:[positive]}).amount,null);
+assert.equal(E.cashHistory({wide:[w,w],date:[d,d],amount:[amount,amount],amountCheck:[]}).amount,null);
+const cr=E.cashReceipt({...realPattern,id:undefined,numericId:undefined});
+assert.equal(cr.amount,125000);assert.equal(cr.direction,"out");assert.equal(cr.bankId,null);assert.equal(cr.identitySupported,false);assert.equal(cr.reviewFields.status,"success");assert.deepEqual(cr.issues,[]);
+assert.equal(E.cashReceipt({...realPattern,full:[full+"\nGiao dich dang xu ly",full]}).amount,null);
+console.log("PASS four-field OCR review, signed directions, no bank identity or writes");
