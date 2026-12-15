@@ -9,3 +9,17 @@ r=P.calculate(linked,s,C,"2026-01-20");A.equal(r.actualIn,34000000);A.equal(r.ac
 r=P.calculate(linked,{...s,rows:s.rows.filter(x=>x.id!=="real")},C,"2026-01-20");A.equal(r.items[0].invalidLink,true);A.equal(r.forecastIn,35000000);
 A.throws(()=>P.validate({...p,end:"2026-02-30"}));A.throws(()=>P.validate({...linked,items:[...linked.items,{...linked.items[0],id:"dup"}]}));A.throws(()=>P.validate({...p,start:"2026-02-01"}));A.equal(P.day("2026-01-01T17:00:00Z"),"2026-01-02");
 console.log("PASS savings calculation, VN dates, actual replacement, invalid links, unchanged ledger");
+
+const K=require("./categories.js"),budget={month:"2026-01",categoryKey:"builtin:Chi:Khác",amount:2500000},bp={...p,items:[],budgets:[budget]};
+const bs=C.initial();bs.rows=[row("meal1","Chi",500000,"2026-01-15T10:00:00+07:00"),row("meal2","Chi",300000,"2026-01-16T10:00:00+07:00")];
+r=P.calculate(bp,bs,C,"2026-01-20");A.equal(r.actualOut,800000);A.equal(r.forecastOut,1700000);A.equal(r.projected,-2500000);A.equal(r.budgets[0].spent,800000);
+r=P.calculate(bp,bs,C,"2026-02-01");A.equal(r.forecastOut,0);A.equal(r.projected,-800000);
+r=P.calculate({...bp,budgets:[{...budget,amount:600000}]},bs,C,"2026-01-20");A.equal(r.budgets[0].over,200000);A.equal(r.forecastOut,0);
+const fixed={id:"fixed",type:"Chi",name:"fixed separate",date:"2026-01-15",amount:500000,rowId:"meal1"};
+r=P.calculate({...bp,items:[fixed]},bs,C,"2026-01-20");A.equal(r.budgets[0].spent,300000);A.equal(r.forecastOut,2200000);A.equal(r.projected,-3000000);
+const custom={id:"custom:food",type:"Chi",name:"Custom food",color:K.colors[0],icon:"food",archived:false},link=K.bind(bs.rows[0],custom);
+const customBudget={...budget,categoryKey:custom.id};
+r=P.calculate({...bp,budgets:[customBudget,budget]},bs,C,"2026-01-20",K.classifier([custom],[link]));A.equal(r.budgets[0].spent,500000);A.equal(r.budgets[1].spent,300000);
+r=P.calculate({...bp,budgets:[budget]},bs,C,"2026-01-20",K.classifier([],[link]));A.equal(r.reviewCount,1);A.equal(r.budgets[0].spent,300000);
+A.throws(()=>P.validate({...bp,budgets:[budget,budget]}));A.throws(()=>P.validate({...bp,budgets:[{...budget,month:"2026-03"}]}));A.equal(P.validate(p).budgets.length,0);
+console.log("PASS monthly budget actual offset, overrun, closed month, fixed settlement exclusion, custom category and legacy plan");
