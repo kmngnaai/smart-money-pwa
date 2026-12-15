@@ -43,3 +43,43 @@ jobs:
           mkdir -p "$RUNNER_TEMP/v140"
           git archive 1cba5ecb45d22cc6ac11d1e061785b49a56c1efe | tar -x -C "$RUNNER_TEMP/v140"
           BASELINE_VERSION=1.4.0 BASELINE_DIR="$RUNNER_TEMP/v140" node test-upgrade.cjs
+
+  package:
+    needs: [regression, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Package exact tested runtime only
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+          const source=fs.readFileSync('sw.js','utf8');
+          const assets=JSON.parse(source.match(/const ASSETS=(\[[^\n]+\]);/)[1]).filter(x=>x!=='./').map(x=>x.slice(2));
+          const allow=["index.html","core.js","extra.js","calendar.js","calendar-ui.js","templates.js","categories.js","categories-ui.js","category-backup.js","report-ui.js","app.js","cloud-p1.js","cloud-sync.js","templates-sync.js","templates-cloud-ui.js","category-sync.js","category-cloud-ui.js","cloud-ui.js","style.css","manifest.webmanifest","icon-192.png","icon-512.png"];
+          assert.deepEqual(assets,allow);
+          assert.equal(new Set(assets).size,assets.length);
+          const files=[...assets,'sw.js','.nojekyll'];
+          const html=fs.readFileSync('index.html','utf8');
+          for(const m of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g))assert.ok(files.includes(m[1]),'Missing runtime asset '+m[1]);
+          fs.mkdirSync('site');
+          const manifest=files.map(name=>{
+            assert.match(name,/^(?:[a-z0-9][a-z0-9.-]*|\.nojekyll)$/);
+            const data=fs.readFileSync(name);fs.writeFileSync('site/'+name,data);
+            assert.deepEqual(fs.readFileSync('site/'+name),data);
+            return {name,bytes:data.length,sha256:crypto.createHash('sha256').update(data).digest('hex')};
+          });
+          assert.ok(files.every(name=>!/ocr|gemini|plan|test-|widget/i.test(name)));
+          fs.writeFileSync('site/BUILD-MANIFEST.json',JSON.stringify({version:'V1.6.0-calendar1',commit:process.env.GITHUB_SHA,files:manifest},null,2)+'\n');
+          console.log('SITE_PACKAGE_READY',files.length,manifest.reduce((n,f)=>n+f.bytes,0),process.env.GITHUB_SHA);
+          NODE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smart-money-v16-calendar1
+          path: site/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
