@@ -56,5 +56,30 @@ function prepareBankSave(request,ledger,catalog,C,K,now=Date.now()){
  if(!C.validRow(row))throw Error("Thông tin giao dịch không hợp lệ.");
  return {kind:"save",row,edit:false,expected:null,expectedLink:null,customId,categoryConfirmed:true};
 }
-const MoneyBankReconcile={reconcileCash,prepareBankSave};
+// Local-only durable reviewed batch. No image bytes, credentials or bank reference fields.
+const queueKey="bank-review-queue-v1";
+function validateGroups(groups,C){
+ if(!Array.isArray(groups)||!groups.length||groups.length>1000)throw Error("Danh sách giao dịch không hợp lệ.");
+ return reconcileCash(groups,C.initial(),C).rows.map(({key,amount,direction,when})=>{
+  if(key.length>128)throw Error("Mã dòng không hợp lệ.");
+  return {key,amount,direction,when};
+ });
+}
+function validateQueue(raw,C){
+ if(raw==null)return null;
+ if(raw.format!=="smart-money-bank-queue-v1"||typeof raw.batchId!=="string"||!raw.batchId||raw.batchId.length>128||!Array.isArray(raw.saved))throw Error("Danh sách chờ không hợp lệ.");
+ const groups=validateGroups(raw.groups,C),keys=new Set(groups.map(g=>g.key)),used=new Set(),ids=new Set();
+ const saved=raw.saved.map(s=>{
+  if(!s||!keys.has(s.key)||used.has(s.key)||typeof s.rowId!=="string"||!s.rowId||s.rowId.length>128||ids.has(s.rowId))throw Error("Trạng thái danh sách chờ không hợp lệ.");
+  used.add(s.key);ids.add(s.rowId);return {key:s.key,rowId:s.rowId};
+ });
+ return {format:"smart-money-bank-queue-v1",batchId:raw.batchId,groups,saved};
+}
+function markQueueSaved(raw,request,rowId,C){
+ const q=validateQueue(raw,C),g=request.group;
+ if(!q||q.batchId!==request.batchId||!q.groups.some(x=>JSON.stringify(x)===JSON.stringify(g)))throw Error("Danh sách chờ đã thay đổi. Mở lại danh sách.");
+ if(q.saved.some(x=>x.key===g.key))throw Error("Khoản này đã được lưu từ danh sách chờ.");
+ return validateQueue({...q,saved:[...q.saved,{key:g.key,rowId}]},C);
+}
+const MoneyBankReconcile={reconcileCash,prepareBankSave,queueKey,validateGroups,validateQueue,markQueueSaved};
 if(typeof module!=="undefined")module.exports=MoneyBankReconcile;

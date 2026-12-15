@@ -2,16 +2,17 @@
 // P5 candidate: reviewed list; explicit individual add through existing atomic ledger save.
 (function(){
  const $=id=>document.getElementById(id),panel=$("bankReview"),list=$("bankRows"),status=$("bankStatus"),filter=$("bankFilter"),draft=$("bankDraft");
- let groups=[],plan=null,catalog=[],decisions=new Map(),saved=new Map(),generation=0,saving=false;
+ let groups=[],plan=null,catalog=[],queue=null,decisions=new Map(),saved=new Map(),generation=0,saving=false,importing=false;
  const el=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
  const btn=(text,fn)=>{const b=el("button",text,"small");b.type="button";b.addEventListener("click",fn);return b;};
  const fmt=n=>new Intl.NumberFormat("vi-VN").format(n)+" đ",signed=r=>(r.direction==="out"?"−":"+")+fmt(r.amount);
- const stateLabel=r=>saved.has(r.key)?"Đã lưu từ ảnh":decisions.has(r.key)?"Đã xác nhận có trong sổ":r.status==="NOT_FOUND"?"Chưa tìm thấy":r.status==="EXACT_FIELDS_REVIEW"?"Khớp 4 trường — cần xác nhận":"Có thể trùng";
+ const savedExact=r=>r.candidates.some(c=>c.id===saved.get(r.key)&&c.deltaAmount===0&&c.deltaMs===0);
+ const stateLabel=r=>saved.has(r.key)?(savedExact(r)?"Đã lưu từ ảnh":"Đã lưu trước đây — giao dịch trong sổ đã thay đổi"):decisions.has(r.key)?"Đã xác nhận có trong sổ":r.status==="NOT_FOUND"?"Chưa tìm thấy":r.status==="EXACT_FIELDS_REVIEW"?"Khớp 4 trường — cần xác nhận":"Có thể trùng";
  const reason={EXACT_FIELDS:"Khớp 4 trường",NEAR_TIME:"Gần giờ",SAME_AMOUNT_NEAR_DAY:"Cùng tiền, gần ngày",NEAR_AMOUNT_NEAR_DAY:"Gần số tiền và ngày"};
  function clearDraft(){draft.replaceChildren();draft.hidden=true;}
  const marked=r=>saved.has(r.key)||decisions.has(r.key);
  function openDraft(r){
-  if(saving||marked(r))return;
+  if(saving||importing||marked(r))return;
   clearDraft();draft.hidden=false;
   const type=r.direction==="out"?"Chi":"Thu";
   draft.append(el("h3","Thêm giao dịch "+type),el("p",signed(r)),el("p",r.when.date+" · "+r.when.time),el("p","Chưa ghi thu chi. Chọn danh mục và phương thức thanh toán, rồi lưu từng khoản.","hint"));
@@ -27,9 +28,9 @@
    if(saving||!cat.value||!pay.value||separate&&!separate.checked||marked(r))return;
    saving=true;save.disabled=true;close.disabled=true;$("bankImport").disabled=true;$("bankRefresh").disabled=true;filter.disabled=true;cat.disabled=true;pay.disabled=true;note.disabled=true;if(separate)separate.disabled=true;
    try{
-    const result=await window.MoneyBankStore.save({group:{key:r.key,amount:r.amount,direction:r.direction,when:{...r.when}},reviewedCandidates:r.candidates,separate:separate?.checked===true,categoryKey:cat.value,categoryName:cat.selectedOptions[0].textContent,payment:pay.value,note:note.value});
+    const result=await window.MoneyBankStore.save({batchId:queue?.batchId,group:{key:r.key,amount:r.amount,direction:r.direction,when:{...r.when}},reviewedCandidates:r.candidates,separate:separate?.checked===true,categoryKey:cat.value,categoryName:cat.selectedOptions[0].textContent,payment:pay.value,note:note.value});
     if(!result){message.textContent="Chưa lưu. Kiểm tra thông báo lỗi; đọc lại sổ nếu dữ liệu thay đổi.";return;}
-    saved.set(r.key,result.id);saving=false;await compare();
+    saving=false;await compare();
    }catch(e){message.textContent=e.message;}
    finally{saving=false;$("bankImport").disabled=false;$("bankRefresh").disabled=false;filter.disabled=false;cat.disabled=false;pay.disabled=false;note.disabled=false;if(separate)separate.disabled=false;close.disabled=false;enable();}
   });
@@ -45,6 +46,7 @@
    if(mode==="missing"&&(isMarked||r.status!=="NOT_FOUND")||mode==="possible"&&(isMarked||r.status==="NOT_FOUND")||mode==="existing"&&!isMarked)continue;
    const card=el("article","","record");card.dataset.bankKey=r.key;card.dataset.bankStatus=saved.has(r.key)?"SAVED":isMarked?"EXISTING":r.status;
    card.append(el("strong",signed(r),r.direction==="out"?"negative":"positive"),el("p",r.when.date+" · "+r.when.time),el("p",stateLabel(r),"muted"));
+   if(saved.has(r.key)&&!savedExact(r))card.append(el("p","Kiểm tra lịch sử: khoản đã thêm bị sửa hoặc xóa. Không tự mở lại nút Thêm.","negative"));
    if(r.sharedCandidate)card.append(el("p","Ứng viên cũng khớp với dòng khác; kiểm tra riêng.","negative"));
    for(const c of r.candidates){
     const d=el("div","","setting");
@@ -52,48 +54,57 @@
     if(c.note)d.append(el("p",c.note));
     const chosen=decisions.get(r.key)===c.id;
     const b=btn(chosen?"Bỏ xác nhận":"Đúng giao dịch đã ghi",()=>{
-     if(saving||saved.has(r.key))return;
+     if(saving||importing||saved.has(r.key))return;
      if(chosen)decisions.delete(r.key);
-     else{if([...decisions].some(([key,id])=>key!==r.key&&id===c.id)){status.textContent="Giao dịch này đã được dùng cho dòng khác.";return;}decisions.set(r.key,c.id);}
+     else{if([...decisions,...saved].some(([key,id])=>key!==r.key&&id===c.id)){status.textContent="Giao dịch này đã được dùng cho dòng khác.";return;}decisions.set(r.key,c.id);}
      clearDraft();render();
     });b.disabled=saved.has(r.key)||isMarked&&!chosen;d.append(b);card.append(d);
    }
    if(!isMarked)card.append(btn("Thêm",()=>openDraft(r)));
    list.append(card);
   }
+  $("bankClear").disabled=!queue||saving||importing;
   status.textContent=plan.rows.length+" giao dịch từ ảnh · "+plan.ledgerCount+" giao dịch trong sổ · "+decisions.size+" xác nhận đã có · "+saved.size+" đã lưu từ ảnh · "+plan.rows.filter(r=>!marked(r)&&r.status==="NOT_FOUND").length+" chưa tìm thấy";
  }
- async function compare(next=groups){
-  if(saving)return;
-  const token=++generation;plan=null;decisions.clear();clearDraft();list.replaceChildren();status.textContent="Đang đọc sổ thu chi…";
+ async function compare(){
+  if(saving||importing)return;
+  const token=++generation;plan=null;decisions.clear();clearDraft();list.replaceChildren();$("bankClear").disabled=true;status.textContent="Đang đọc sổ thu chi…";
   try{
    if(!window.MoneySyncStore?.ready())throw Error("Sổ thu chi chưa sẵn sàng.");
    const snap=await window.MoneyBankStore.snapshot();
-   const result=MoneyBankReconcile.reconcileCash(next,snap.state,MoneyCore);
+   const next=snap.queue?.groups||[],result=MoneyBankReconcile.reconcileCash(next,snap.state,MoneyCore);
    if(token!==generation)return;
-   groups=next;catalog=snap.catalog;plan=result;
-   // Saved markers are session-only and survive refresh only while the exact row still exists.
-   for(const [k,id] of saved){const r=plan.rows.find(x=>x.key===k),c=r?.candidates.find(x=>x.id===id);if(!c||c.deltaAmount!==0||c.deltaMs!==0)saved.delete(k);}
-   render();
-  }catch(e){if(token===generation){groups=[];status.textContent="Không đối chiếu được: "+e.message;}}
+   queue=snap.queue;groups=next;catalog=snap.catalog;plan=result;saved=new Map((queue?.saved||[]).map(s=>[s.key,s.rowId]));render();
+  }catch(e){if(token===generation)status.textContent="Không đối chiếu được: "+e.message;}
+ }
+ async function editQueue(groupsNext){
+  const snap=await window.MoneyBankStore.snapshot(),current=snap.queue;
+  if(groupsNext!==null&&current&&JSON.stringify(current.groups)===JSON.stringify(groupsNext))return;
+  if(current&&!window.confirm(groupsNext===null?"Xóa danh sách chờ trên thiết bị này? Không xóa giao dịch trong sổ.":"Thay danh sách chờ hiện tại? Các khoản chưa thêm trong danh sách cũ sẽ không còn hiển thị. Sổ thu chi không thay đổi."))return;
+  await window.MoneyBankStore.replaceQueue(current,groupsNext);
  }
  $("bankImport").addEventListener("change",async e=>{
-  const file=e.target.files[0];e.target.value="";if(!file||saving)return;
-  ++generation;groups=[];plan=null;decisions.clear();saved.clear();clearDraft();list.replaceChildren();
-  const token=generation;
+  const file=e.target.files[0];e.target.value="";if(!file||saving||importing)return;
+  ++generation;importing=true;clearDraft();$("bankImport").disabled=true;$("bankClear").disabled=true;$("bankRefresh").disabled=true;
+  let error=null;
   try{
    if(file.size>2*1024*1024)throw Error("File quá lớn.");
    const data=JSON.parse(await file.text());
-   if(token!==generation)return;
-   if(data?.format!=="smart-money-bank-review-v1"||!Array.isArray(data.groups)||!data.groups.length||data.groups.length>1000)throw Error("Chọn JSON giao dịch đã duyệt từ ảnh.");
-   // Only the four reviewed fields and local group keys are accepted.
-   const next=data.groups.map(g=>({key:g.key,amount:g.amount,direction:g.direction,when:{date:g.when?.date,time:g.when?.time}}));
-   await compare(next);
-  }catch(e){if(token===generation)status.textContent="Không đọc được danh sách: "+e.message;}
+   if(data?.format!=="smart-money-bank-review-v1")throw Error("Chọn JSON giao dịch đã duyệt từ ảnh.");
+   const next=MoneyBankReconcile.validateGroups(data.groups,MoneyCore);
+   await editQueue(next);
+  }catch(e){error="Không đọc được danh sách: "+e.message;}
+  finally{importing=false;$("bankImport").disabled=false;$("bankRefresh").disabled=false;await compare();if(error)status.textContent=error+" · Giữ nguyên danh sách đã lưu.";}
  });
- $("bankRefresh").addEventListener("click",()=>{if(groups.length)compare();});
- filter.addEventListener("change",()=>{if(!saving){clearDraft();render();}});
+ $("bankClear").addEventListener("click",async()=>{
+  if(saving||importing)return;importing=true;$("bankClear").disabled=true;$("bankImport").disabled=true;$("bankRefresh").disabled=true;clearDraft();
+  let error=null;try{await editQueue(null);}catch(e){error=e.message;}
+  finally{importing=false;$("bankImport").disabled=false;$("bankRefresh").disabled=false;await compare();if(error)status.textContent=error;}
+ });
+ $("bankRefresh").addEventListener("click",()=>compare());
+ filter.addEventListener("change",()=>{if(!saving&&!importing){clearDraft();render();}});
  // A changed ledger invalidates manual decisions; refresh after our own committed save.
  for(const event of ["money-local-change","money-cloud-synced"])window.addEventListener(event,()=>{if(groups.length)compare();});
- panel.addEventListener("toggle",()=>{if(panel.open&&groups.length)compare();});
+ panel.addEventListener("toggle",()=>{if(panel.open&&window.MoneySyncStore?.ready())compare();});
+ window.addEventListener("money-local-ready",()=>{if(panel.open)compare();});
 })();

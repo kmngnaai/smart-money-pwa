@@ -41,8 +41,18 @@ try{
  await p.locator("#bankRefresh").click();await p.waitForFunction(()=>document.querySelector("#bankStatus").textContent.includes("0 xác nhận đã có"));
  await p.locator("#bankFilter").selectOption("all");assert.equal(await p.locator("[data-bank-key]").count(),2);
  await p.locator('[data-bank-key="b"][data-bank-status="SAVED"]').waitFor();
- await p.locator("#bankImport").setInputFiles(file({format:"smart-money-bank-review-v1",groups}));await p.locator('[data-bank-key="b"][data-bank-status="POSSIBLE_MATCH"]').waitFor();assert.deepEqual(await snap(),after);
- await p.locator("#bankImport").setInputFiles(file({format:"bad",groups}));await p.waitForFunction(()=>document.querySelector("#bankStatus").textContent.includes("Không đọc được"));assert.equal(await p.locator("[data-bank-key]").count(),0);
+ await p.locator("#bankImport").setInputFiles(file({format:"smart-money-bank-review-v1",groups}));await p.locator('[data-bank-key="b"][data-bank-status="SAVED"]').waitFor();assert.deepEqual(await snap(),after);
+ await p.locator("#bankImport").setInputFiles(file({format:"bad",groups}));await p.waitForFunction(()=>document.querySelector("#bankStatus").textContent.includes("Không đọc được"));assert.equal(await p.locator("[data-bank-key]").count(),2);
+ await p.reload();await p.waitForFunction(()=>window.MoneySyncStore?.ready());await p.locator('[data-tab="history"]').click();await p.locator("#bankReview summary").click();
+ await p.locator('[data-bank-key="b"][data-bank-status="SAVED"]').waitFor();assert.equal(await p.locator("[data-bank-key]").count(),2);
+ assert.equal(await p.locator('[data-bank-key="b"]').getByRole("button",{name:"Thêm",exact:true}).count(),0);
+ // A direct replay of the same reviewed group cannot create a new row, even if explicitly overridden.
+ const durable=await p.evaluate(()=>MoneyBankStore.snapshot());assert.equal(durable.queue.saved[0].rowId,added.id);
+ const replay=await p.evaluate(async q=>{const g=q.groups[1],s=await MoneyBankStore.snapshot();return MoneyBankStore.save({batchId:q.batchId,group:g,reviewedCandidates:MoneyBankReconcile.reconcileCash([g],s.state,MoneyCore).rows[0].candidates,separate:true,categoryKey:"builtin:Khác",categoryName:"Khác",payment:"Chuyển khoản",note:"replay"});},durable.queue);
+ assert.equal(replay,null);assert.deepEqual(await snap(),after);
+ p.once("dialog",d=>d.dismiss());await p.locator("#bankClear").click();await p.locator('[data-bank-key="b"][data-bank-status="SAVED"]').waitFor();
+ p.once("dialog",d=>d.accept());await p.locator("#bankClear").click();await p.waitForFunction(()=>document.querySelectorAll("[data-bank-key]").length===0&&document.getElementById("bankStatus").textContent.includes("0 giao dịch từ ảnh"));
+ assert.equal((await p.evaluate(()=>MoneyBankStore.snapshot())).queue,null);
  assert.deepEqual(await snap(),after);assert.deepEqual(errors,[]);assert.equal(external,0);
- console.log("PASS app bank list, actual local snapshot, explicit single add, stale ledger rejection, custom category, saved status, reimport without writes");
+ console.log("PASS app bank list, actual local snapshot, explicit single add, stale ledger rejection, custom category, saved status, durable reload, replay rejected, invalid import and explicit clear without ledger writes");
 }finally{if(ctx)await ctx.close();if(browser)await browser.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -35,3 +35,14 @@ assert.throws(()=>prepareBankSave({...request,payment:""},state,[],C,K,now),/tha
 assert.throws(()=>prepareBankSave(request,state,[],C,K,Date.parse("2025-12-31")),/sau hiện tại/);
 assert.equal(prepareBankSave({...request,group:g("minute",90000,"12:00")},state,[],C,K,now).row.date,"2026-01-01T05:00:00.000Z");
 console.log("PASS bank add guard, fresh candidates, explicit override, custom assignment, exact time, no mutation");
+
+const M=require("./vcb-reconcile.cjs");
+const queue=M.validateQueue({format:"smart-money-bank-queue-v1",batchId:"batch",groups:[group],saved:[]},C);
+const clean=queue.groups[0],savedQueue=M.markQueueSaved(queue,{batchId:"batch",group:clean},"new-row",C);
+assert.equal(savedQueue.saved[0].rowId,"new-row");assert.equal(queue.saved.length,0);
+assert.throws(()=>M.markQueueSaved(savedQueue,{batchId:"batch",group:clean},"again",C),/đã được lưu/);
+assert.throws(()=>M.markQueueSaved(queue,{batchId:"wrong",group:clean},"again",C),/đã thay đổi/);
+assert.throws(()=>M.markQueueSaved(queue,{batchId:"batch",group:{...clean,amount:1}},"again",C),/đã thay đổi/);
+assert.throws(()=>M.validateQueue({...queue,saved:[{key:"other",rowId:"x"}]},C));
+assert.deepEqual(M.validateGroups([{...group,bankId:"not persisted"}],C),[clean]);
+console.log("PASS durable queue validation, exact batch/group guard, replay protection and privacy");
