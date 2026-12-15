@@ -7,7 +7,13 @@ const row={amount:1000,direction:"out",bankId:"90000000001",when,reference:null,
 const pic="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jG1sAAAAASUVORK5CYII=";
 const images=[{kind:"history",rows:[row]},{kind:"history",rows:[row]},{kind:"history",rows:[{...row,bankId:"90000000002"}]},{kind:"receipt",rows:[{...row,reviewFields:{...row,bankId:null,bankIdOptions:["90000000001","90000000009"],when:{...when,time:"09:10",precision:"minute"}}}]}].map(x=>({...x,dataUrl:pic}));
 (async()=>{let browser;const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sm-review-"));
-try{const f=path.join(dir,"review.html");fs.writeFileSync(f,renderReview(images));browser=await ({chromium,webkit})[engine].launch();const page=await browser.newPage(),errors=[],requests=[];page.on("pageerror",e=>errors.push(e.message));await page.route("http*://**/*",r=>{requests.push(r.request().url());return r.abort();});await page.goto(pathToFileURL(f).href);
+try{const f=path.join(dir,"review.html");
+ // Reproduce Windows checkouts with CRLF in both serialized function sources.
+ for(const name of ["vcb-local-review.cjs","vcb-confirmed-plan.cjs"])fs.writeFileSync(path.join(dir,name),fs.readFileSync(path.join(__dirname,name),"utf8").replace(/\r\n?/g,"\n").replace(/\n/g,"\r\n"));
+ const winRender=require(path.join(dir,"vcb-local-review.cjs")).renderReview;
+ const normal=renderReview(images),windows=winRender(images);
+ assert.equal(windows,normal,"CRLF source must produce identical CSP-hashed HTML");
+ fs.writeFileSync(f,windows);browser=await ({chromium,webkit})[engine].launch();const page=await browser.newPage(),errors=[],requests=[];page.on("pageerror",e=>errors.push(e.message));await page.route("http*://**/*",r=>{requests.push(r.request().url());return r.abort();});await page.goto(pathToFileURL(f).href);
 const read=async()=>JSON.parse(await page.locator("#summary").textContent());
 await page.waitForFunction(()=>document.querySelector("#summary").textContent.length>0);
 assert.equal((await read()).hold,4);assert.equal((await read()).unique,0);
